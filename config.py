@@ -11,6 +11,7 @@ DB_PATH = DATA_DIR / "crowdworks.db"
 DATA_DIR.mkdir(exist_ok=True)
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
 # 新スコアリング配点（合計100点）
 SCORING_WEIGHTS = {

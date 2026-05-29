@@ -60,7 +60,7 @@ def main():
         st.header("メニュー")
         page = st.radio(
             "ページ",
-            ["ダッシュボード", "案件一覧", "応募文作成", "スコアリング設定", "CSVインポート"],
+            ["ダッシュボード", "🔍 URL分析", "案件一覧", "応募文作成", "スコアリング設定", "CSVインポート"],
         )
         st.divider()
         stats = db.get_stats()
@@ -70,6 +70,8 @@ def main():
 
     if page == "ダッシュボード":
         show_dashboard()
+    elif page == "🔍 URL分析":
+        show_url_analysis()
     elif page == "案件一覧":
         show_projects()
     elif page == "応募文作成":
@@ -78,6 +80,121 @@ def main():
         show_scoring()
     elif page == "CSVインポート":
         show_import()
+
+
+# ── URL分析 ──────────────────────────────────────────────
+
+def show_url_analysis():
+    st.subheader("🔍 案件URL分析")
+    st.caption("CrowdWorks の公開案件URLを貼るだけで、スコアリングと応募文生成ができます")
+
+    st.info(
+        "**ルール:** 公開ページのみ対応 / 自動応募なし / 最終判断は必ず人間が行う",
+        icon="ℹ️",
+    )
+
+    url = st.text_input(
+        "案件URLを貼り付け",
+        placeholder="https://crowdworks.jp/public/jobs/XXXXXX",
+    )
+
+    if url and "crowdworks.jp/public/" not in url:
+        st.error("CrowdWorks の公開案件URL（https://crowdworks.jp/public/jobs/...）のみ対応しています")
+        return
+
+    from app.url_scraper import _get_firecrawl_key
+    if not _get_firecrawl_key():
+        st.warning(
+            "Firecrawl APIキー未設定のため、簡易スクレイパーで取得します。"
+            "精度を上げたい場合は .env に FIRECRAWL_API_KEY を設定してください。",
+            icon="⚠️",
+        )
+
+    if url and st.button("分析する", type="primary", disabled=not url):
+        with st.spinner("ページ取得中（2〜5秒）..."):
+            try:
+                from app.url_scraper import scrape_url
+                from app.extractor import extract_project
+                from app.scorer import score_project
+
+                content = scrape_url(url)
+                if not content:
+                    st.error("ページ内容を取得できませんでした。URLを確認してください。")
+                    return
+
+                project = extract_project(url, content)
+                score_project(project)
+                st.session_state["analyzed_project"] = project
+
+            except ValueError as e:
+                st.error(str(e))
+            except Exception as e:
+                st.error(f"取得エラー: {e}")
+
+    if "analyzed_project" in st.session_state:
+        _show_analysis_result(st.session_state["analyzed_project"])
+
+
+def _show_analysis_result(p):
+    diff_icon = DIFFICULTY_COLORS.get(p.difficulty, "⚪")
+
+    st.divider()
+
+    # スコアサマリー
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("優先度", p.priority)
+    c2.metric("総合スコア", f"{p.score}点")
+    c3.metric("AI活用可能性", f"{p.ai_score}点")
+    c4.metric("難易度", f"{diff_icon} {p.difficulty}")
+    c5.metric("推定受注確率", f"{p.win_probability}%")
+
+    # 案件カード
+    with st.container(border=True):
+        st.markdown(f"### {p.title}")
+        col_a, col_b = st.columns(2)
+        col_a.markdown(f"**予算:** {p.budget_display}")
+        col_b.markdown(f"**推定作業時間:** {p.estimated_hours}")
+        if p.skills:
+            st.markdown(f"**スキル:** {p.skills}")
+        if p.description:
+            st.markdown(p.description)
+        if p.url:
+            st.markdown(f"[案件ページを開く ↗]({p.url})")
+
+    # 応募判定コメント
+    if p.priority == "S":
+        st.success("✅ **応募推奨（S）** — AIを使えば十分納品できる案件です。早めに応募しましょう。")
+    elif p.priority == "A":
+        st.info("👍 **応募を検討（A）** — 多少の調査が必要ですが、対応可能な案件です。")
+    elif p.priority == "B":
+        st.warning("⚠️ **慎重に検討（B）** — 受注できる可能性はありますが、難易度・リスクを確認してください。")
+    else:
+        st.error(f"🚫 **見送り推奨（{p.priority}）** — 現時点では難易度が高い可能性があります。")
+
+    # スコア内訳
+    from app.scorer import get_score_breakdown
+    with st.expander("スコア内訳を見る"):
+        for label, val in get_score_breakdown(p).items():
+            st.progress(val / 100, text=f"{label}: {val}点")
+
+    st.divider()
+
+    col_save, col_draft = st.columns(2)
+
+    if col_save.button("案件をDBに保存", type="primary", use_container_width=True):
+        from app import database as db
+        db.upsert_project(p)
+        st.success("保存しました。「案件一覧」から確認できます。")
+
+    if col_draft.button("応募文を生成する", use_container_width=True):
+        with st.spinner("Claude AI で応募文を生成中..."):
+            from app.draft_generator import generate_draft
+            draft = generate_draft(p)
+            st.session_state["url_draft"] = draft
+
+    if "url_draft" in st.session_state:
+        text = st.text_area("応募文（編集可能）", st.session_state["url_draft"], height=320)
+        st.download_button("テキストとしてDL", text, file_name="draft.txt")
 
 
 # ── ダッシュボード ────────────────────────────────────────
