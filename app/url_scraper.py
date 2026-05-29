@@ -48,8 +48,8 @@ def _get_firecrawl_key() -> str:
 def _scrape_with_firecrawl(url: str, api_key: str) -> str:
     from firecrawl import FirecrawlApp
     app = FirecrawlApp(api_key=api_key)
-    result = app.scrape_url(url, params={"formats": ["markdown"]})
-    return result.get("markdown", "")
+    doc = app.scrape(url, formats=["markdown"])
+    return doc.markdown or ""
 
 
 def _scrape_with_requests(url: str) -> str:
