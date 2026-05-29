@@ -1,14 +1,21 @@
 タイトル,説明,最低予算,最高予算,予算タイプ,クライアント評価,レビュー数,応募数,カテゴリ,スキル,締め切り,URL
-Pythonスクレイピングで商品価格を自動収集,ECモール5サイトの商品名・価格・在庫をCSVに書き出すスクリプト。毎日定期実行できれば尚可。初めての依頼で丁寧に対応いただける方歓迎,30000,60000,fixed,4.7,18,4,自動化,Python スクレイピング requests BeautifulSoup CSV,2026-06-14,https://crowdworks.jp/public/jobs/2001
-ChatGPT活用の業務効率化コンサル（継続）,自社スタッフのChatGPT活用を支援。プロンプト作成・ツール紹介・使い方レクチャー。月2回オンライン打合せ込み。長期継続希望,30000,50000,hourly,4.9,42,3,AI活用支援,ChatGPT AI活用 コンサル プロンプト 自動化,2026-06-30,https://crowdworks.jp/public/jobs/2002
-ExcelマクロでCSV集計を自動化,毎月の売上データ（CSV）を集計してグラフ付きレポートを自動生成。マクロかPythonどちらでも可,25000,50000,fixed,4.5,9,6,業務自動化,Excel VBA Python pandas CSV 自動化 データ処理,2026-06-18,https://crowdworks.jp/public/jobs/2003
-Streamlitで在庫管理ダッシュボード作成,商品在庫をCSVで管理しているため、登録・検索・グラフ表示できるWebアプリを作成したい。Pythonが使えれば対応可能な案件,50000,80000,fixed,4.3,7,5,ツール作成,Python Streamlit CSV pandas データ可視化,2026-06-22,https://crowdworks.jp/public/jobs/2004
-SNS投稿文の一括作成（AI活用可）,Instagram・X向けの投稿文を月30件作成。商品説明から文章を生成するフローを構築してほしい。AIツール使用OK,20000,40000,fixed,4.6,25,8,コンテンツ,コンテンツ作成 SNS ライティング ChatGPT AI活用 文章作成,2026-06-20,https://crowdworks.jp/public/jobs/2005
-企業リストのデータ収集・整理,指定条件に合う企業をWebから収集してスプレッドシートに整理。1000件程度。継続依頼あり,15000,30000,fixed,4.4,33,7,データ収集,リサーチ データ収集 スクレイピング リスト作成 Excel,2026-06-12,https://crowdworks.jp/public/jobs/2006
-ブログ記事をAIで量産（月10本）,SEOキーワードを渡すので記事構成を作りAIで執筆・校正まで対応してほしい。継続案件。文字数2000字程度,40000,60000,fixed,4.8,15,5,ライティング,記事作成 ライティング ChatGPT AI活用 SEO コンテンツ作成,2026-07-05,https://crowdworks.jp/public/jobs/2007
-Python時給・データクレンジング作業（長期）,顧客データのCSVクレンジング・重複除去・整形作業。週10時間程度から。長期継続希望,2000,3000,hourly,4.2,11,6,データ処理,Python pandas CSV データ整理 データ処理,2026-06-28,https://crowdworks.jp/public/jobs/2008
-WordPressサイトの記事入力・更新,既存WPサイトへのブログ記事の入稿・画像挿入・タグ設定。月20本程度。継続案件,15000,25000,fixed,4.0,28,12,Web制作,WordPress データ入力 記事入稿 HTML,2026-07-01,https://crowdworks.jp/public/jobs/2009
-OpenAI APIを使ったチャットボット開発,自社FAQを学習させたチャットボットをStreamlitで作成してほしい。APIキーは支給。初心者歓迎,60000,100000,fixed,4.6,8,4,AIツール,Python OpenAI LangChain Streamlit ChatGPT AI活用,2026-06-25,https://crowdworks.jp/public/jobs/2010
-FastAPI+React 社内管理システム開発,部署横断で使う在庫・発注管理システムを構築。本番運用経験3年以上必須。チーム開発経験者優遇,300000,500000,fixed,4.5,12,9,システム開発,Python FastAPI React TypeScript Docker AWS 本番運用経験 チーム開発,2026-06-10,https://crowdworks.jp/public/jobs/2011
-AWSインフラ設計・Terraform構築,EKS/RDS/S3を使ったマイクロサービス基盤を構築。インフラ設計経験5年以上必須,400000,600000,fixed,4.8,55,3,インフラ,AWS Docker Kubernetes Terraform インフラ設計 実務経験5年,2026-06-08,https://crowdworks.jp/public/jobs/2012
-機械学習モデルで需要予測,3年分の販売データを使った予測モデル構築。TensorFlow/PyTorch使用。論文レベルの知識必要,350000,500000,fixed,0.0,0,2,機械学習,機械学習 deep learning TensorFlow PyTorch 統計,2026-06-15,https://crowdworks.jp/public/jobs/2013
+ChatGPT活用コンサル・社内研修（月2回・長期）,自社スタッフがChatGPTを使いこなせるよう支援。プロンプト作成・活用事例の共有・毎月の勉強会運営をお任せしたい。長期継続希望,3000,5000,hourly,4.9,42,3,AI活用支援,ChatGPT AI活用 コンサル プロンプト 研修 継続,2026-07-15,https://crowdworks.jp/public/jobs/3001
+PythonでExcel月次レポートを全自動化,毎月手作業でやっているExcel集計・グラフ作成・PDF出力を自動化したい。データはCSVで渡す。マクロよりPythonスクリプト希望,40000,80000,fixed,4.7,19,5,業務自動化,Python Excel 自動化 pandas openpyxl CSV データ処理,2026-06-28,https://crowdworks.jp/public/jobs/3002
+競合ECサイトの価格を毎日スクレイピング,5サイトの商品価格・在庫状況を毎朝自動収集してCSV保存。定期実行の仕組みも作ってほしい。継続メンテあり,30000,60000,fixed,4.8,23,4,自動化,Python スクレイピング requests BeautifulSoup CSV 自動化 継続,2026-06-20,https://crowdworks.jp/public/jobs/3003
+AIで商品説明文を月100件生成,ECサイトの商品画像と仕様書を渡すので魅力的な説明文をAIで生成するフローを構築してほしい。継続依頼あり,30000,50000,fixed,4.6,15,5,コンテンツ生成,コンテンツ作成 ChatGPT AI活用 文章生成 自動化 継続,2026-07-01,https://crowdworks.jp/public/jobs/3004
+StreamlitでKPI管理ダッシュボード作成,売上・問い合わせ数・CVRをCSVから読み込んでグラフ表示するダッシュボード。社内共有用。週1で数値更新,50000,90000,fixed,4.5,8,4,ツール作成,Python Streamlit pandas データ可視化 CSV ダッシュボード,2026-06-25,https://crowdworks.jp/public/jobs/3005
+SNS投稿文をAIで月30本作成（Instagram・X）,商品情報・キーワードを渡すのでInstagram・X用の投稿文をAI生成してほしい。フォーマット統一・ハッシュタグ込み。継続希望,20000,35000,fixed,4.4,28,7,SNS運用,コンテンツ作成 SNS ChatGPT AI活用 ライティング 継続 Instagram,2026-07-05,https://crowdworks.jp/public/jobs/3006
+企業リスト2000件のWeb収集・整理,業種・地域・売上規模を指定するので条件に合う企業情報をWebから収集してスプレッドシートに整理。継続依頼の可能性あり,20000,40000,fixed,4.3,33,6,リサーチ,リサーチ データ収集 スクレイピング リスト作成 Excel 調査,2026-06-18,https://crowdworks.jp/public/jobs/3007
+ブログ記事をAIで月15本執筆（SEO対策済み）,キーワードリストを渡すのでSEOを意識した2000字記事をAI活用で執筆・入稿まで対応してほしい。長期継続希望,45000,70000,fixed,4.8,12,4,ライティング,記事作成 ライティング ChatGPT AI活用 SEO コンテンツ作成 継続,2026-07-10,https://crowdworks.jp/public/jobs/3008
+Python時給・データクレンジング作業（長期）,顧客DBのCSVを整形・重複除去・欠損補完する作業。週10〜15時間。長期継続希望。初心者でもAIツール使用OK,2000,3000,hourly,4.2,11,5,データ処理,Python pandas CSV データ処理 データ整理 継続,2026-06-30,https://crowdworks.jp/public/jobs/3009
+WordPressサイトへの記事入稿（月20本）,外注ライターの原稿をWPに入稿・画像挿入・カテゴリ設定・公開まで対応してほしい。マニュアルあり。継続案件,15000,25000,fixed,4.0,28,10,Web制作,WordPress データ入力 記事入稿 HTML 継続,2026-07-01,https://crowdworks.jp/public/jobs/3010
+Amazon商品リサーチ・スプレッドシート整理,指定カテゴリの売れ筋商品を調べてASIN・価格・レビュー数・ランキングをシートにまとめる。週次で更新。継続希望,10000,20000,fixed,4.5,20,9,リサーチ,リサーチ Amazon データ収集 リスト作成 Excel スプレッドシート,2026-06-22,https://crowdworks.jp/public/jobs/3011
+ChatGPTプロンプト設計・自動化フロー構築,社内の問い合わせ対応をChatGPTで半自動化したい。プロンプト設計からGASまたはPythonでの実装まで,60000,100000,fixed,4.6,9,3,AI活用,ChatGPT OpenAI AI活用 Python 自動化 プロンプト,2026-06-15,https://crowdworks.jp/public/jobs/3012
+YouTube動画の台本・字幕テキスト作成,週3本アップの教育系YouTubeの台本作成・文字起こし校正・字幕テキスト納品。AI活用OK。継続希望,25000,40000,fixed,4.7,17,6,コンテンツ,コンテンツ作成 ライティング 文字起こし ChatGPT AI活用 動画編集 継続,2026-07-08,https://crowdworks.jp/public/jobs/3013
+Pythonで自動メール送信スクリプト作成,CSVの顧客リストを読み込んでパーソナライズしたメールを一括送信するスクリプト。Gmail API使用。初めての依頼,35000,60000,fixed,0.0,0,2,自動化,Python 自動化 Gmail API CSV データ処理 メール,2026-06-12,https://crowdworks.jp/public/jobs/3014
+データ入力・フォーム転記作業（500件）,紙の申込書をスキャンしたPDFをGoogleフォームに転記。500件。急ぎのため早めに対応できる方優先,8000,15000,fixed,3.9,44,18,データ入力,データ入力 Excel スプレッドシート 転記,2026-06-08,https://crowdworks.jp/public/jobs/3015
+Instagram運用補助・週3投稿作成,飲食店のInstagramの投稿文・ハッシュタグ・画像キャプション作成。AIツール使用可。週3本。継続希望,12000,20000,fixed,4.3,22,11,SNS運用,SNS Instagram コンテンツ作成 ライティング ChatGPT 継続,2026-07-03,https://crowdworks.jp/public/jobs/3016
+OpenAI APIでFAQチャットボット開発,自社サポートページのFAQを学習したチャットボットをStreamlitで作成。APIキー支給。ドキュメントあり,60000,100000,fixed,4.6,8,4,AIツール,Python OpenAI LangChain Streamlit ChatGPT AI活用 API,2026-06-25,https://crowdworks.jp/public/jobs/3017
+英日翻訳・ローカライズ補助（AI下訳あり）,AI翻訳済みのテキストを自然な日本語に校正。技術系マニュアル。月30ページ程度。継続希望。翻訳ツール使用OK,20000,35000,fixed,4.1,16,13,翻訳,ライティング 翻訳 コンテンツ作成 ChatGPT AI活用 継続,2026-07-15,https://crowdworks.jp/public/jobs/3018
+React+TypeScript フルスタック開発（実務経験3年以上）,BtoBのSaaS管理画面をNext.jsで刷新。実務経験3年以上・チーム開発経験必須。Docker・CI/CD環境あり,350000,500000,fixed,4.5,22,11,システム開発,React TypeScript Next.js Docker CI/CD チーム開発 実務経験3年,2026-06-10,https://crowdworks.jp/public/jobs/3019
+AWSサーバーレス+機械学習パイプライン構築,LambdaとSageMakerを使った需要予測パイプラインの設計・実装。インフラ設計経験5年以上必須,400000,600000,fixed,4.9,38,4,インフラ,AWS Lambda SageMaker 機械学習 インフラ設計 実務経験5年 Docker,2026-06-05,https://crowdworks.jp/public/jobs/3020

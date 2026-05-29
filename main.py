@@ -335,18 +335,30 @@ def show_scoring():
 def show_import():
     st.subheader("CSVインポート")
 
-    st.markdown("**対応カラム名:**")
-    st.code("タイトル, 説明, 最低予算, 最高予算, 予算タイプ, クライアント評価, レビュー数, 応募数, カテゴリ, スキル, 締め切り, URL")
+    HEADERS = "タイトル,説明,最低予算,最高予算,予算タイプ,クライアント評価,レビュー数,応募数,カテゴリ,スキル,締め切り,URL"
 
     with open("data/sample_projects.csv", "r", encoding="utf-8") as f:
         sample_csv = f.read()
 
-    st.download_button(
-        "サンプルCSVをダウンロード",
+    col_t, col_s = st.columns(2)
+    col_t.download_button(
+        "📋 空テンプレートをDL（自分で入力用）",
+        HEADERS + "\n",
+        file_name="crowdworks_template.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    col_s.download_button(
+        "📦 サンプル20件をDL（確認・練習用）",
         sample_csv,
         file_name="sample_projects.csv",
         mime="text/csv",
+        use_container_width=True,
     )
+
+    st.divider()
+    st.markdown("**カラム名（1行目に必ず入れる）:**")
+    st.code(HEADERS)
 
     st.divider()
 
