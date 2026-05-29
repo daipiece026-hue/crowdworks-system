@@ -43,3 +43,23 @@ MY_SKILLS = [
 
 MY_HOURLY_RATE = 2500   # 希望時給（円）
 MY_MIN_BUDGET = 5000    # 受けたい最低予算（円）
+
+# ── 自動巡回設定 ──────────────────────────────────────────
+# AIを活用して対応できる案件を狙うキーワード
+CRAWL_KEYWORDS = [
+    "python 自動化",
+    "スクレイピング",
+    "ChatGPT",
+    "データ収集",
+    "記事作成",
+    "CSV 処理",
+    "Excel 自動化",
+    "Streamlit",
+    "データ入力",
+    "SNS 運用",
+    "AI活用",
+    "コンテンツ作成",
+]
+
+CRAWL_MAX_JOBS_PER_KEYWORD = 10   # 1キーワードあたりの最大取得件数
+CRAWL_MIN_SCORE_TO_SAVE = 40      # この点数未満はDB保存しない

@@ -7,7 +7,6 @@ import sys
 sys.path.insert(0, ".")
 
 from app import database as db
-from app.csv_importer import import_csv
 from app.scorer import score_all
 
 st.set_page_config(
@@ -19,199 +18,62 @@ st.set_page_config(
 
 db.init_db()
 
-PRIORITY_COLORS = {
-    "S": "#FF4B4B",
-    "A": "#FF8C00",
-    "B": "#2196F3",
-    "C": "#9E9E9E",
-    "D": "#E0E0E0",
-}
-
-PRIORITY_DESC = {
-    "S": "今すぐ応募",
-    "A": "応募推奨",
-    "B": "要検討",
-    "C": "見送り推奨",
-    "D": "スキップ",
-}
-
-DIFFICULTY_COLORS = {
-    "易しい": "🟢",
-    "普通": "🔵",
-    "難しい": "🟡",
-    "要注意": "🔴",
-    "": "⚪",
-}
-
-STATUS_LABELS = {
-    "new": "未応募",
-    "applied": "応募済",
-    "won": "受注",
-    "rejected": "落選",
-    "skipped": "スキップ",
-}
+PRIORITY_COLORS = {"S": "#FF4B4B", "A": "#FF8C00", "B": "#2196F3", "C": "#9E9E9E", "D": "#E0E0E0"}
+DIFFICULTY_ICONS = {"易しい": "🟢", "普通": "🔵", "難しい": "🟡", "要注意": "🔴", "": "⚪"}
+STATUS_LABELS = {"new": "未応募", "applied": "応募済", "won": "受注", "rejected": "落選", "skipped": "スキップ"}
 
 
 def main():
-    st.title("💼 CrowdWorks 案件管理システム")
-    st.caption("AI活用で納品できる案件を優先的に探すツール")
+    st.title("💼 CrowdWorks 案件管理")
+    st.caption("AI活用で受注〜納品まで支援するシステム")
 
     with st.sidebar:
         st.header("メニュー")
-        page = st.radio(
-            "ページ",
-            ["ダッシュボード", "🔍 URL分析", "案件一覧", "応募文作成", "スコアリング設定", "CSVインポート"],
-        )
+        page = st.radio("", [
+            "📊 ダッシュボード",
+            "🕷️ 自動巡回",
+            "🔍 URL分析",
+            "📋 案件一覧",
+            "✏️ 応募文作成",
+            "📦 納品支援",
+            "⚙️ 設定・CSV",
+        ], label_visibility="collapsed")
         st.divider()
         stats = db.get_stats()
         st.metric("登録案件", stats["total"])
         st.metric("未応募", stats["new"])
         st.metric("受注", stats["won"])
 
-    if page == "ダッシュボード":
-        show_dashboard()
-    elif page == "🔍 URL分析":
-        show_url_analysis()
-    elif page == "案件一覧":
-        show_projects()
-    elif page == "応募文作成":
-        show_drafts()
-    elif page == "スコアリング設定":
-        show_scoring()
-    elif page == "CSVインポート":
-        show_import()
+    pages = {
+        "📊 ダッシュボード": show_dashboard,
+        "🕷️ 自動巡回": show_crawler,
+        "🔍 URL分析": show_url_analysis,
+        "📋 案件一覧": show_projects,
+        "✏️ 応募文作成": show_drafts,
+        "📦 納品支援": show_delivery,
+        "⚙️ 設定・CSV": show_settings,
+    }
+    pages[page]()
 
 
-# ── URL分析 ──────────────────────────────────────────────
-
-def show_url_analysis():
-    st.subheader("🔍 案件URL分析")
-    st.caption("CrowdWorks の公開案件URLを貼るだけで、スコアリングと応募文生成ができます")
-
-    st.info(
-        "**ルール:** 公開ページのみ対応 / 自動応募なし / 最終判断は必ず人間が行う",
-        icon="ℹ️",
-    )
-
-    url = st.text_input(
-        "案件URLを貼り付け",
-        placeholder="https://crowdworks.jp/public/jobs/XXXXXX",
-    )
-
-    if url and "crowdworks.jp/public/" not in url:
-        st.error("CrowdWorks の公開案件URL（https://crowdworks.jp/public/jobs/...）のみ対応しています")
-        return
-
-    from app.url_scraper import _get_firecrawl_key
-    if not _get_firecrawl_key():
-        st.warning(
-            "Firecrawl APIキー未設定のため、簡易スクレイパーで取得します。"
-            "精度を上げたい場合は .env に FIRECRAWL_API_KEY を設定してください。",
-            icon="⚠️",
-        )
-
-    if url and st.button("分析する", type="primary", disabled=not url):
-        with st.spinner("ページ取得中（2〜5秒）..."):
-            try:
-                from app.url_scraper import scrape_url
-                from app.extractor import extract_project
-                from app.scorer import score_project
-
-                content = scrape_url(url)
-                if not content:
-                    st.error("ページ内容を取得できませんでした。URLを確認してください。")
-                    return
-
-                project = extract_project(url, content)
-                score_project(project)
-                st.session_state["analyzed_project"] = project
-
-            except ValueError as e:
-                st.error(str(e))
-            except Exception as e:
-                st.error(f"取得エラー: {e}")
-
-    if "analyzed_project" in st.session_state:
-        _show_analysis_result(st.session_state["analyzed_project"])
-
-
-def _show_analysis_result(p):
-    diff_icon = DIFFICULTY_COLORS.get(p.difficulty, "⚪")
-
-    st.divider()
-
-    # スコアサマリー
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("優先度", p.priority)
-    c2.metric("総合スコア", f"{p.score}点")
-    c3.metric("AI活用可能性", f"{p.ai_score}点")
-    c4.metric("難易度", f"{diff_icon} {p.difficulty}")
-    c5.metric("推定受注確率", f"{p.win_probability}%")
-
-    # 案件カード
-    with st.container(border=True):
-        st.markdown(f"### {p.title}")
-        col_a, col_b = st.columns(2)
-        col_a.markdown(f"**予算:** {p.budget_display}")
-        col_b.markdown(f"**推定作業時間:** {p.estimated_hours}")
-        if p.skills:
-            st.markdown(f"**スキル:** {p.skills}")
-        if p.description:
-            st.markdown(p.description)
-        if p.url:
-            st.markdown(f"[案件ページを開く ↗]({p.url})")
-
-    # 応募判定コメント
-    if p.priority == "S":
-        st.success("✅ **応募推奨（S）** — AIを使えば十分納品できる案件です。早めに応募しましょう。")
-    elif p.priority == "A":
-        st.info("👍 **応募を検討（A）** — 多少の調査が必要ですが、対応可能な案件です。")
-    elif p.priority == "B":
-        st.warning("⚠️ **慎重に検討（B）** — 受注できる可能性はありますが、難易度・リスクを確認してください。")
-    else:
-        st.error(f"🚫 **見送り推奨（{p.priority}）** — 現時点では難易度が高い可能性があります。")
-
-    # スコア内訳
-    from app.scorer import get_score_breakdown
-    with st.expander("スコア内訳を見る"):
-        for label, val in get_score_breakdown(p).items():
-            st.progress(val / 100, text=f"{label}: {val}点")
-
-    st.divider()
-
-    col_save, col_draft = st.columns(2)
-
-    if col_save.button("案件をDBに保存", type="primary", use_container_width=True):
-        from app import database as db
-        db.upsert_project(p)
-        st.success("保存しました。「案件一覧」から確認できます。")
-
-    if col_draft.button("応募文を生成する", use_container_width=True):
-        with st.spinner("Claude AI で応募文を生成中..."):
-            from app.draft_generator import generate_draft
-            draft = generate_draft(p)
-            st.session_state["url_draft"] = draft
-
-    if "url_draft" in st.session_state:
-        text = st.text_area("応募文（編集可能）", st.session_state["url_draft"], height=320)
-        st.download_button("テキストとしてDL", text, file_name="draft.txt")
-
-
-# ── ダッシュボード ────────────────────────────────────────
+# ── ダッシュボード ─────────────────────────────────────────
 
 def show_dashboard():
     stats = db.get_stats()
     projects = db.get_all_projects()
 
-    col1, col2, col3, col4, col5 = st.columns(5)
-    col1.metric("総案件数", stats["total"])
-    col2.metric("未応募", stats["new"])
-    col3.metric("応募済", stats["applied"])
-    col4.metric("受注", stats["won"])
-    col5.metric("平均スコア", f"{stats['avg_score']:.1f}")
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("総案件数", stats["total"])
+    c2.metric("未応募", stats["new"])
+    c3.metric("応募済", stats["applied"])
+    c4.metric("受注", stats["won"])
+    c5.metric("平均スコア", f"{stats['avg_score']:.1f}")
 
     if not projects:
-        st.info("案件がまだありません。「CSVインポート」からサンプルデータを読み込んでください。")
+        st.info("案件がまだありません。「🕷️ 自動巡回」で案件を自動収集してください。")
+        if st.button("🕷️ 自動巡回を開始する", type="primary"):
+            st.session_state["goto"] = "🕷️ 自動巡回"
+            st.rerun()
         return
 
     st.divider()
@@ -223,57 +85,205 @@ def show_dashboard():
         for p in projects:
             k = p.priority or "未評価"
             counts[k] = counts.get(k, 0) + 1
-        fig = px.pie(
-            values=list(counts.values()),
-            names=list(counts.keys()),
-            color=list(counts.keys()),
-            color_discrete_map=PRIORITY_COLORS,
-        )
+        fig = px.pie(values=list(counts.values()), names=list(counts.keys()),
+                     color=list(counts.keys()), color_discrete_map=PRIORITY_COLORS)
         st.plotly_chart(fig, use_container_width=True)
 
     with col_r:
-        st.subheader("AI活用可能性スコア分布")
+        st.subheader("AI活用スコア分布")
         ai_scores = [p.ai_score for p in projects if p.ai_score > 0]
         if ai_scores:
-            fig2 = px.histogram(
-                x=ai_scores,
-                nbins=10,
-                labels={"x": "AI活用スコア", "y": "案件数"},
-                color_discrete_sequence=["#4CAF50"],
-            )
+            fig2 = px.histogram(x=ai_scores, nbins=10,
+                                labels={"x": "AI活用スコア", "y": "案件数"},
+                                color_discrete_sequence=["#4CAF50"])
             fig2.update_layout(showlegend=False)
             st.plotly_chart(fig2, use_container_width=True)
 
-    st.subheader("優先度 S・A 案件（今すぐ応募を検討）")
+    st.subheader("優先度S・A 案件（今すぐ応募推奨）")
     top = [p for p in projects if p.priority in ("S", "A") and p.status == "new"]
     if top:
-        for p in top[:6]:
-            _render_top_card(p)
+        for p in top[:5]:
+            icon = DIFFICULTY_ICONS.get(p.difficulty, "⚪")
+            with st.container(border=True):
+                c1, c2, c3, c4 = st.columns([4, 1, 1, 1])
+                c1.markdown(f"**{p.title}**")
+                c2.markdown(f"優先度: **{p.priority}**")
+                c3.markdown(f"スコア: **{p.score}**")
+                c4.markdown(f"{icon} {p.difficulty}")
     else:
-        st.info("優先度S/Aの未応募案件はありません")
+        st.info("優先度S/Aの未応募案件はありません。「🕷️ 自動巡回」で案件を収集してください。")
 
 
-def _render_top_card(p):
-    color = PRIORITY_COLORS.get(p.priority, "#999")
-    diff_icon = DIFFICULTY_COLORS.get(p.difficulty, "⚪")
+# ── 自動巡回 ──────────────────────────────────────────────
+
+def show_crawler():
+    st.subheader("🕷️ 自動巡回")
+    st.caption("CrowdWorksを自動巡回して、AIで納品できる案件を自動収集します")
+
+    st.info("公開ページのみ取得 / 自動応募なし / 最終判断は人間が行います", icon="ℹ️")
+
+    from config import CRAWL_KEYWORDS, CRAWL_MAX_JOBS_PER_KEYWORD, CRAWL_MIN_SCORE_TO_SAVE
+
+    st.subheader("検索キーワード設定")
+    selected = st.multiselect(
+        "巡回するキーワード（複数選択可）",
+        CRAWL_KEYWORDS,
+        default=CRAWL_KEYWORDS[:4],
+        help="config.py の CRAWL_KEYWORDS で編集できます",
+    )
+    custom_kw = st.text_input("カスタムキーワードを追加", placeholder="例：動画編集 自動化")
+    if custom_kw:
+        selected = selected + [custom_kw]
+
+    col1, col2 = st.columns(2)
+    max_per_kw = col1.slider("1キーワードあたり最大取得数", 3, 20, CRAWL_MAX_JOBS_PER_KEYWORD)
+    min_score = col2.slider("保存する最低スコア", 0, 70, CRAWL_MIN_SCORE_TO_SAVE)
+
+    if not selected:
+        st.warning("キーワードを1つ以上選択してください")
+        return
+
+    est_time = len(selected) * max_per_kw * 2 + len(selected) * 3
+    st.caption(f"推定所要時間: 約 {est_time // 60}分{est_time % 60}秒（{len(selected)}キーワード × 最大{max_per_kw}件）")
+
+    if st.button("🚀 巡回開始", type="primary", use_container_width=True):
+        from app.crawler import crawl
+
+        status_box = st.status("巡回中...", expanded=True)
+        added = 0
+
+        with status_box:
+            for event in crawl(selected, max_per_kw, min_score):
+                msg = event["message"]
+                t = event["type"]
+                if t == "success":
+                    st.write(f"✅ {msg}")
+                    added += 1
+                elif t == "info":
+                    st.write(f"🔍 {msg}")
+                elif t == "warning":
+                    st.write(f"⚠️ {msg}")
+                elif t == "error":
+                    st.write(f"❌ {msg}")
+                elif t == "done":
+                    status_box.update(label=f"✅ {msg}", state="complete")
+                    break
+
+        if added > 0:
+            st.success(f"{added}件の新着案件を追加しました！「📋 案件一覧」で確認してください。")
+        else:
+            st.info("新規案件は見つかりませんでした（既に登録済みか、スコア不足）")
+
+
+# ── URL分析 ──────────────────────────────────────────────
+
+def show_url_analysis():
+    st.subheader("🔍 URL分析")
+    st.caption("特定の案件URLを貼るだけで分析・応募文生成できます")
+    st.info("公開ページのみ対応。自動応募なし。最終判断は人間が行います", icon="ℹ️")
+
+    url = st.text_input("案件URLを貼り付け", placeholder="https://crowdworks.jp/public/jobs/XXXXXX")
+
+    if url and "crowdworks.jp/public/" not in url:
+        st.error("CrowdWorks の公開案件URL（https://crowdworks.jp/public/jobs/...）のみ対応しています")
+        return
+
+    from app.url_scraper import _get_firecrawl_key
+    if not _get_firecrawl_key():
+        st.warning("Firecrawl APIキー未設定のため、簡易スクレイパーで取得します", icon="⚠️")
+
+    if url and st.button("分析する", type="primary"):
+        with st.spinner("ページ取得・分析中（数秒かかります）..."):
+            try:
+                from app.url_scraper import scrape_url
+                from app.extractor import extract_project
+                from app.scorer import score_project
+
+                content = scrape_url(url)
+                if not content or len(content) < 200:
+                    st.error("ページ内容を取得できませんでした。URLを確認してください。")
+                    return
+
+                p = extract_project(url, content)
+                score_project(p)
+                st.session_state["analyzed_project"] = p
+
+            except ValueError as e:
+                st.error(str(e))
+            except Exception as e:
+                st.error(f"エラー: {e}")
+
+    if "analyzed_project" in st.session_state:
+        _show_analysis_result(st.session_state["analyzed_project"])
+
+
+def _show_analysis_result(p):
+    icon = DIFFICULTY_ICONS.get(p.difficulty, "⚪")
+    st.divider()
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("優先度", p.priority)
+    c2.metric("総合スコア", f"{p.score}点")
+    c3.metric("AI活用", f"{p.ai_score}点")
+    c4.metric("難易度", f"{icon} {p.difficulty}")
+    c5.metric("受注確率", f"{p.win_probability}%")
+
     with st.container(border=True):
-        c1, c2, c3, c4, c5 = st.columns([4, 1, 1, 1, 1])
-        c1.markdown(f"**{p.title}**")
-        c2.markdown(f"優先度: **{p.priority}**")
-        c3.markdown(f"スコア: **{p.score}**")
-        c4.markdown(f"AI: **{p.ai_score}**")
-        c5.markdown(f"{diff_icon} {p.difficulty}")
+        st.markdown(f"### {p.title}")
+        ca, cb = st.columns(2)
+        ca.markdown(f"**予算:** {p.budget_display}")
+        cb.markdown(f"**作業時間目安:** {p.estimated_hours}")
+        if p.skills:
+            st.markdown(f"**スキル:** {p.skills}")
+        if p.description:
+            st.markdown(p.description[:400])
+        if p.url:
+            st.markdown(f"[案件ページを開く ↗]({p.url})")
+
+    _show_priority_message(p)
+
+    from app.scorer import get_score_breakdown
+    with st.expander("スコア内訳"):
+        for label, val in get_score_breakdown(p).items():
+            st.progress(val / 100, text=f"{label}: {val}点")
+
+    st.divider()
+    cs, cd = st.columns(2)
+    if cs.button("案件をDBに保存", type="primary", use_container_width=True):
+        db.upsert_project(p)
+        st.success("保存しました。「📋 案件一覧」から確認できます。")
+    if cd.button("応募文を生成する", use_container_width=True):
+        with st.spinner("応募文生成中..."):
+            from app.draft_generator import generate_draft
+            st.session_state["url_draft"] = generate_draft(p)
+
+    if "url_draft" in st.session_state:
+        text = st.text_area("応募文（編集可能）", st.session_state["url_draft"], height=300)
+        st.download_button("テキストとしてDL", text, file_name="draft.txt")
 
 
-# ── 案件一覧 ─────────────────────────────────────────────
+def _show_priority_message(p):
+    msgs = {
+        "S": ("success", "✅ **応募推奨（S）** — AIを使えば十分納品できる案件です。早めに応募しましょう。"),
+        "A": ("info",    "👍 **応募を検討（A）** — 多少の調査が必要ですが、対応可能な案件です。"),
+        "B": ("warning", "⚠️ **慎重に検討（B）** — 受注できますが難易度・リスクを確認してください。"),
+    }
+    if p.priority in msgs:
+        fn, msg = msgs[p.priority]
+        getattr(st, fn)(msg)
+    else:
+        st.error(f"🚫 **見送り推奨（{p.priority}）** — 現時点では難易度が高い可能性があります。")
+
+
+# ── 案件一覧 ──────────────────────────────────────────────
 
 def show_projects():
-    st.subheader("案件一覧")
+    st.subheader("📋 案件一覧")
 
-    col1, col2, col3 = st.columns(3)
-    status_filter = col1.selectbox("ステータス", ["全て"] + list(STATUS_LABELS.values()))
-    priority_filter = col2.multiselect("優先度", ["S", "A", "B", "C", "D"])
-    search = col3.text_input("キーワード検索")
+    c1, c2, c3 = st.columns(3)
+    status_filter = c1.selectbox("ステータス", ["全て"] + list(STATUS_LABELS.values()))
+    priority_filter = c2.multiselect("優先度", ["S", "A", "B", "C", "D"])
+    search = c3.text_input("キーワード検索")
 
     projects = db.get_all_projects()
 
@@ -289,36 +299,30 @@ def show_projects():
     st.caption(f"{len(projects)} 件表示中")
 
     if not projects:
-        st.info("条件に合う案件がありません")
+        st.info("条件に合う案件がありません。「🕷️ 自動巡回」で案件を収集してください。")
         return
 
     for p in projects:
-        diff_icon = DIFFICULTY_COLORS.get(p.difficulty, "⚪")
-        label = f"{diff_icon} [{p.priority or '-'}] {p.title}  |  スコア:{p.score}  |  {p.budget_display}"
+        icon = DIFFICULTY_ICONS.get(p.difficulty, "⚪")
+        label = f"{icon} [{p.priority or '-'}] {p.title}  |  スコア:{p.score}  |  {p.budget_display}"
         with st.expander(label):
-            # スコアメトリクス行
             m1, m2, m3, m4, m5 = st.columns(5)
             m1.metric("総合スコア", f"{p.score}点")
-            m2.metric("AI活用可能性", f"{p.ai_score}点")
-            m3.metric("推定作業時間", p.estimated_hours or "不明")
-            m4.metric("納品難易度", f"{diff_icon} {p.difficulty or '不明'}")
-            m5.metric("推定受注確率", f"{p.win_probability}%")
+            m2.metric("AI活用", f"{p.ai_score}点")
+            m3.metric("作業時間", p.estimated_hours or "不明")
+            m4.metric("難易度", f"{icon} {p.difficulty or '不明'}")
+            m5.metric("受注確率", f"{p.win_probability}%")
 
             st.divider()
-
-            c1, c2 = st.columns([3, 1])
-            with c1:
+            ca, cb = st.columns([3, 1])
+            with ca:
                 st.markdown(p.description[:400] + ("..." if len(p.description) > 400 else ""))
-                st.caption(
-                    f"スキル: {p.skills}　|　応募数: {p.proposals_count}件　|"
-                    f"　クライアント評価: {p.client_rating} ({p.client_reviews}件)"
-                )
+                st.caption(f"スキル: {p.skills} | 応募数: {p.proposals_count}件 | クライアント評価: {p.client_rating}")
                 if p.url:
                     st.markdown(f"[案件ページを開く ↗]({p.url})")
-            with c2:
+            with cb:
                 new_status = st.selectbox(
-                    "ステータス",
-                    list(STATUS_LABELS.keys()),
+                    "ステータス", list(STATUS_LABELS.keys()),
                     index=list(STATUS_LABELS.keys()).index(p.status) if p.status in STATUS_LABELS else 0,
                     format_func=lambda x: STATUS_LABELS[x],
                     key=f"status_{p.id}",
@@ -326,186 +330,244 @@ def show_projects():
                 if new_status != p.status:
                     db.update_project_status(p.id, new_status)
                     st.rerun()
-
                 notes = st.text_area("メモ", value=p.notes, key=f"notes_{p.id}", height=80)
                 if st.button("メモ保存", key=f"save_{p.id}"):
                     db.update_project_notes(p.id, notes)
                     st.success("保存")
-
                 if st.button("削除", key=f"del_{p.id}", type="secondary"):
                     db.delete_project(p.id)
                     st.rerun()
 
 
-# ── 応募文作成 ────────────────────────────────────────────
+# ── 応募文作成 ─────────────────────────────────────────────
 
 def show_drafts():
     from app.draft_generator import generate_draft, save_and_get_draft
 
-    st.subheader("応募文作成")
+    st.subheader("✏️ 応募文作成")
 
     projects = db.get_all_projects(status="new")
     if not projects:
-        st.info("未応募の案件がありません")
+        st.info("未応募の案件がありません。「🕷️ 自動巡回」で案件を収集してください。")
         return
 
     options = {f"[{p.priority}・AI:{p.ai_score}] {p.title}": p for p in projects}
-    selected_label = st.selectbox("案件を選択（優先度・AIスコア順）", list(options.keys()))
-    project = options[selected_label]
+    sel = st.selectbox("案件を選択（優先度・AIスコア順）", list(options.keys()))
+    p = options[sel]
 
-    diff_icon = DIFFICULTY_COLORS.get(project.difficulty, "⚪")
-    col1, col2, col3 = st.columns(3)
-    col1.metric("AI活用可能性", f"{project.ai_score}点")
-    col2.metric("難易度", f"{diff_icon} {project.difficulty}")
-    col3.metric("推定受注確率", f"{project.win_probability}%")
+    icon = DIFFICULTY_ICONS.get(p.difficulty, "⚪")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("AI活用可能性", f"{p.ai_score}点")
+    c2.metric("難易度", f"{icon} {p.difficulty}")
+    c3.metric("推定受注確率", f"{p.win_probability}%")
 
     with st.expander("案件詳細"):
-        st.write(f"**予算:** {project.budget_display}")
-        st.write(f"**スキル:** {project.skills}")
-        st.write(f"**推定作業時間:** {project.estimated_hours}")
-        st.write(f"**説明:** {project.description}")
+        st.write(f"**予算:** {p.budget_display} | **作業時間:** {p.estimated_hours}")
+        st.write(f"**スキル:** {p.skills}")
+        st.write(p.description)
 
-    custom_profile = st.text_area(
-        "自己PR・プロフィール（空欄でデフォルト使用）",
-        height=100,
-        placeholder="例：AIを活用して効率的に作業します。Python・スクレイピング経験あり...",
-    )
+    custom = st.text_area("自己PR（空欄でデフォルト使用）", height=100,
+                          placeholder="例：AIツールを使って効率的に作業します。Python・スクレイピング経験あり...")
 
     from app.draft_generator import _get_api_key
     if not _get_api_key():
-        st.warning("ANTHROPIC_API_KEY 未設定のため、テンプレート生成を使用します。Streamlit CloudのSecretsに設定するとClaude AIで生成できます。")
+        st.warning("APIキー未設定のためテンプレート生成を使用します", icon="⚠️")
 
     if st.button("応募文を生成", type="primary"):
         with st.spinner("Claude AIで生成中..."):
-            content = generate_draft(project, custom_profile)
-            draft = save_and_get_draft(project.id, content)
-            st.session_state[f"draft_{project.id}"] = content
+            content = generate_draft(p, custom)
+            draft = save_and_get_draft(p.id, content)
+            st.session_state[f"draft_{p.id}"] = content
             st.success(f"バージョン {draft.version} を生成しました")
 
-    draft_key = f"draft_{project.id}"
-    if draft_key in st.session_state:
-        content = st.text_area("応募文（編集可能）", st.session_state[draft_key], height=320)
-        col_a, col_b = st.columns(2)
-        col_a.download_button("テキストとしてDL", content, file_name=f"draft_{project.id}.txt")
-        if col_b.button("コードブロックで表示（コピー用）"):
-            st.code(content)
+    dk = f"draft_{p.id}"
+    if dk in st.session_state:
+        text = st.text_area("応募文（編集可能）", st.session_state[dk], height=320)
+        ca, cb = st.columns(2)
+        ca.download_button("テキストとしてDL", text, file_name=f"draft_{p.id}.txt")
+        if cb.button("コードブロックで表示（コピー用）"):
+            st.code(text)
 
-    existing = db.get_drafts(project.id)
+    existing = db.get_drafts(p.id)
     if existing:
         st.divider()
         st.subheader("過去の応募文")
         for d in existing:
-            with st.expander(f"バージョン {d.version}  ({d.created_at[:16]})"):
+            with st.expander(f"バージョン {d.version}（{d.created_at[:16]}）"):
                 st.text(d.content)
 
 
-# ── スコアリング設定 ──────────────────────────────────────
+# ── 納品支援 ──────────────────────────────────────────────
 
-def show_scoring():
-    st.subheader("スコアリング設定")
+def show_delivery():
+    from app.delivery import generate_delivery_plan, generate_claude_code_prompts
 
-    from config import SCORING_WEIGHTS, PRIORITY_THRESHOLDS, MY_SKILLS
+    st.subheader("📦 納品支援")
+    st.caption("受注した案件の実装・納品をAIがサポートします")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("**配点（合計100点）**")
-        weight_data = [
-            {"指標": "受注可能性", "配点": SCORING_WEIGHTS["win_probability"], "内容": "競合数・減点キーワードで判定"},
-            {"指標": "AI活用可能性", "配点": SCORING_WEIGHTS["ai_usability"], "内容": "AIで納品できるか"},
-            {"指標": "単価", "配点": SCORING_WEIGHTS["unit_price"], "内容": "予算額の評価"},
-            {"指標": "継続性", "配点": SCORING_WEIGHTS["continuity"], "内容": "長期・継続案件か"},
-            {"指標": "納期余裕", "配点": SCORING_WEIGHTS["deadline_margin"], "内容": "余裕ある納期か"},
-            {"指標": "クライアント評価", "配点": SCORING_WEIGHTS["client_rating"], "内容": "依頼主の信頼性"},
-        ]
-        st.dataframe(pd.DataFrame(weight_data), use_container_width=True, hide_index=True)
+    tab1, tab2 = st.tabs(["📋 納品計画・Claude Codeプロンプト", "📬 報告・納品メッセージ"])
 
-        st.markdown("**優先度基準**")
-        st.markdown(f"- **S**（{PRIORITY_THRESHOLDS['S']}点以上）: AIを使えば十分納品可能")
-        st.markdown(f"- **A**（{PRIORITY_THRESHOLDS['A']}点以上）: 多少調査が必要だが納品可能")
-        st.markdown(f"- **B**（{PRIORITY_THRESHOLDS['B']}点以上）: 受注可能だがリスクあり")
-        st.markdown(f"- **C**（{PRIORITY_THRESHOLDS['C']}点以上）: 現状は見送り推奨")
-        st.markdown(f"- **D**（{PRIORITY_THRESHOLDS['C']}点未満）: スキップ")
+    with tab1:
+        won_projects = db.get_all_projects(status="won")
+        all_projects = db.get_all_projects()
 
-    with col2:
-        st.markdown("**減点対象キーワード（自動検出）**")
-        from app.scorer import PENALTY_KEYWORDS
-        st.write(", ".join(PENALTY_KEYWORDS))
+        st.markdown("**対象案件を選択**")
+        use_won = won_projects and st.checkbox("受注済み案件のみ表示", value=bool(won_projects))
+        pool = won_projects if use_won else all_projects
 
-        st.markdown("**高評価キーワード（AI活用可能）**")
-        from app.scorer import AI_HIGH_KEYWORDS
-        st.write(", ".join(AI_HIGH_KEYWORDS[:20]) + "...")
+        if not pool:
+            st.info("案件が登録されていません。「🕷️ 自動巡回」で案件を収集してください。")
+            return
 
-    st.divider()
-    st.subheader("全案件を再スコアリング")
-    st.info("config.py の MY_SKILLS や閾値を変更した後に実行してください。")
-    if st.button("再スコアリング実行", type="primary"):
-        projects = db.get_all_projects()
-        scored = score_all(projects)
-        for p in scored:
-            db.upsert_project(p)
-        st.success(f"{len(scored)} 件を新しい基準で再スコアリングしました")
-        st.rerun()
+        options = {f"[{p.priority}] {p.title}": p for p in pool}
+        sel = st.selectbox("案件を選択", list(options.keys()))
+        p = options[sel]
+
+        with st.expander("案件詳細"):
+            st.write(f"**予算:** {p.budget_display} | **スキル:** {p.skills}")
+            st.write(p.description[:300])
+
+        col_plan, col_code = st.columns(2)
+
+        if col_plan.button("📋 納品計画を生成", type="primary", use_container_width=True):
+            with st.spinner("Claude AIで納品計画を生成中..."):
+                plan = generate_delivery_plan(p)
+                st.session_state[f"plan_{p.id}"] = plan
+
+        if col_code.button("🤖 Claude Codeプロンプトを生成", use_container_width=True):
+            with st.spinner("Claude Code用プロンプトを生成中..."):
+                prompts = generate_claude_code_prompts(p)
+                st.session_state[f"prompts_{p.id}"] = prompts
+
+        if f"plan_{p.id}" in st.session_state:
+            st.divider()
+            st.markdown(st.session_state[f"plan_{p.id}"])
+            st.download_button("計画をDL", st.session_state[f"plan_{p.id}"], file_name="delivery_plan.md")
+
+        if f"prompts_{p.id}" in st.session_state:
+            st.divider()
+            st.markdown(st.session_state[f"prompts_{p.id}"])
+
+    with tab2:
+        st.markdown("**報告・納品メッセージテンプレート**")
+
+        all_projects = db.get_all_projects()
+        if not all_projects:
+            st.info("案件が登録されていません。")
+            return
+
+        options2 = {f"[{p.priority}] {p.title}": p for p in all_projects}
+        sel2 = st.selectbox("案件を選択", list(options2.keys()), key="delivery_msg_sel")
+        p2 = options2[sel2]
+
+        msg_type = st.radio("メッセージの種類", ["中間報告", "完了・納品", "修正対応"], horizontal=True)
+
+        templates = {
+            "中間報告": f"""お世話になっております。
+「{p2.title}」の進捗をご報告いたします。
+現在、主要機能の実装が完了し、動作確認を進めております。
+予定通り納品できる見込みです。
+ご不明点がございましたらお気軽にご連絡ください。
+引き続きよろしくお願いいたします。""",
+            "完了・納品": f"""お世話になっております。
+「{p2.title}」の成果物が完成しましたのでお送りします。
+ご要件の通りに実装いたしました。
+ご不明点やご要望がございましたら、遠慮なくお申し付けください。
+どうぞよろしくお願いいたします。""",
+            "修正対応": f"""お世話になっております。
+ご指摘いただいた点について修正いたしました。
+修正内容: （ここに修正内容を記載）
+再度ご確認をお願いいたします。
+引き続きよろしくお願いいたします。""",
+        }
+
+        text = st.text_area("メッセージ（編集可能）", templates[msg_type], height=200)
+        st.download_button("メッセージをDL", text, file_name=f"{msg_type}.txt")
 
 
-# ── CSVインポート ─────────────────────────────────────────
+# ── 設定・CSV ─────────────────────────────────────────────
 
-def show_import():
-    st.subheader("CSVインポート")
+def show_settings():
+    st.subheader("⚙️ 設定・CSV")
 
-    HEADERS = "タイトル,説明,最低予算,最高予算,予算タイプ,クライアント評価,レビュー数,応募数,カテゴリ,スキル,締め切り,URL"
+    tab1, tab2, tab3 = st.tabs(["スコアリング設定", "CSVインポート", "データ管理"])
 
-    with open("data/sample_projects.csv", "r", encoding="utf-8") as f:
-        sample_csv = f.read()
+    with tab1:
+        from config import SCORING_WEIGHTS, PRIORITY_THRESHOLDS, CRAWL_KEYWORDS
+        from app.scorer import PENALTY_KEYWORDS, AI_HIGH_KEYWORDS
 
-    col_t, col_s = st.columns(2)
-    col_t.download_button(
-        "📋 空テンプレートをDL（自分で入力用）",
-        HEADERS + "\n",
-        file_name="crowdworks_template.csv",
-        mime="text/csv",
-        use_container_width=True,
-    )
-    col_s.download_button(
-        "📦 サンプル20件をDL（確認・練習用）",
-        sample_csv,
-        file_name="sample_projects.csv",
-        mime="text/csv",
-        use_container_width=True,
-    )
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**配点（合計100点）**")
+            weight_data = [
+                {"指標": "受注可能性", "配点": SCORING_WEIGHTS["win_probability"], "内容": "競合数・減点キーワード"},
+                {"指標": "AI活用可能性", "配点": SCORING_WEIGHTS["ai_usability"], "内容": "AIで納品できるか"},
+                {"指標": "単価", "配点": SCORING_WEIGHTS["unit_price"], "内容": "予算額の評価"},
+                {"指標": "継続性", "配点": SCORING_WEIGHTS["continuity"], "内容": "長期・継続案件か"},
+                {"指標": "納期余裕", "配点": SCORING_WEIGHTS["deadline_margin"], "内容": "余裕ある納期か"},
+                {"指標": "クライアント評価", "配点": SCORING_WEIGHTS["client_rating"], "内容": "依頼主の信頼性"},
+            ]
+            st.dataframe(pd.DataFrame(weight_data), use_container_width=True, hide_index=True)
 
-    st.divider()
-    st.markdown("**カラム名（1行目に必ず入れる）:**")
-    st.code(HEADERS)
+            st.markdown("**優先度基準**")
+            for rank, thr in PRIORITY_THRESHOLDS.items():
+                st.markdown(f"- **{rank}**: {thr}点以上")
 
-    st.divider()
+        with c2:
+            st.markdown("**減点対象キーワード**")
+            st.caption("これらが案件に含まれるとAI活用スコアが大幅に下がります")
+            st.write(", ".join(PENALTY_KEYWORDS))
+            st.markdown("**巡回キーワード**")
+            st.write(", ".join(CRAWL_KEYWORDS))
 
-    col_a, col_b = st.columns(2)
-    with col_a:
-        st.markdown("**サンプルデータを一括登録**")
-        if st.button("サンプルデータを読み込む", type="primary"):
+        st.divider()
+        if st.button("全案件を再スコアリング", type="primary"):
+            projects = db.get_all_projects()
+            scored = score_all(projects)
+            for p in scored:
+                db.upsert_project(p)
+            st.success(f"{len(scored)} 件を再スコアリングしました")
+            st.rerun()
+
+    with tab2:
+        HEADERS = "タイトル,説明,最低予算,最高予算,予算タイプ,クライアント評価,レビュー数,応募数,カテゴリ,スキル,締め切り,URL"
+        try:
+            with open("data/sample_projects.csv", encoding="utf-8") as f:
+                sample_csv = f.read()
+        except FileNotFoundError:
+            sample_csv = HEADERS + "\n"
+
+        ca, cb = st.columns(2)
+        ca.download_button("📋 空テンプレートをDL", HEADERS + "\n",
+                           file_name="crowdworks_template.csv", mime="text/csv", use_container_width=True)
+        cb.download_button("📦 サンプル20件をDL", sample_csv,
+                           file_name="sample_projects.csv", mime="text/csv", use_container_width=True)
+
+        st.markdown("**カラム名（1行目に必ず入れる）:**")
+        st.code(HEADERS)
+
+        st.divider()
+        if st.button("サンプル20件を読み込む", type="primary"):
+            from app.csv_importer import import_csv
             imported, skipped, errors = import_csv(sample_csv)
-            st.success(f"{imported} 件インポート完了（スキップ: {skipped} 件）")
+            st.success(f"{imported} 件インポート完了（スキップ: {skipped}件）")
             for e in errors:
                 st.error(e)
 
-    with col_b:
-        st.markdown("**CSVファイルをアップロード**")
-        uploaded = st.file_uploader("CSVを選択", type=["csv"])
+        uploaded = st.file_uploader("CSVをアップロード", type=["csv"])
         if uploaded:
-            content = uploaded.read()
-            imported, skipped, errors = import_csv(content)
+            from app.csv_importer import import_csv
+            imported, skipped, errors = import_csv(uploaded.read())
             if imported > 0:
-                st.success(f"{imported} 件インポートしました（スキップ: {skipped} 件）")
+                st.success(f"{imported} 件インポートしました（スキップ: {skipped}件）")
             for e in errors:
                 st.error(e)
 
-    st.divider()
-    st.subheader("登録済みデータの管理")
-    col_c, col_d = st.columns(2)
-    with col_c:
+    with tab3:
+        st.markdown("**全データ削除**")
+        st.warning("この操作は取り消せません")
         if st.button("全データを削除してリセット", type="secondary"):
             st.session_state["confirm_delete"] = True
-    with col_d:
         if st.session_state.get("confirm_delete"):
             if st.button("本当に削除する（取り消し不可）", type="secondary"):
                 import sqlite3
