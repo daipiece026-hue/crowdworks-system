@@ -119,17 +119,28 @@ def show_dashboard():
 def show_crawler():
     st.subheader("🕷️ 自動巡回")
     st.caption("CrowdWorksを自動巡回して、AIで納品できる案件を自動収集します")
-
     st.info("公開ページのみ取得 / 自動応募なし / 最終判断は人間が行います", icon="ℹ️")
+
+    # APIキーの状態を事前に表示
+    from app.url_scraper import _get_firecrawl_key
+    has_firecrawl = bool(_get_firecrawl_key())
+    if not has_firecrawl:
+        st.warning(
+            "**FIRECRAWL_API_KEY が未設定です。**\n\n"
+            "Streamlit Cloud の場合: App Settings → Secrets に以下を追加してください:\n"
+            "```\nFIRECRAWL_API_KEY = \"fc-xxxxxxxx\"\n```\n\n"
+            "未設定でも requests + BeautifulSoup で簡易取得を試みます。",
+            icon="⚠️",
+        )
+    else:
+        st.success("Firecrawl API: 接続設定済み ✅")
 
     from config import CRAWL_KEYWORDS, CRAWL_MAX_JOBS_PER_KEYWORD, CRAWL_MIN_SCORE_TO_SAVE
 
-    st.subheader("検索キーワード設定")
     selected = st.multiselect(
         "巡回するキーワード（複数選択可）",
         CRAWL_KEYWORDS,
         default=CRAWL_KEYWORDS[:4],
-        help="config.py の CRAWL_KEYWORDS で編集できます",
     )
     custom_kw = st.text_input("カスタムキーワードを追加", placeholder="例：動画編集 自動化")
     if custom_kw:
@@ -144,35 +155,63 @@ def show_crawler():
         return
 
     est_time = len(selected) * max_per_kw * 2 + len(selected) * 3
-    st.caption(f"推定所要時間: 約 {est_time // 60}分{est_time % 60}秒（{len(selected)}キーワード × 最大{max_per_kw}件）")
+    st.caption(f"推定所要時間: 約 {est_time // 60}分{est_time % 60}秒")
 
     if st.button("🚀 巡回開始", type="primary", use_container_width=True):
-        from app.crawler import crawl
 
-        status_box = st.status("巡回中...", expanded=True)
+        # ── ボタン押下直後に必ず表示 ──
+        st.info("⏳ 巡回を開始しました。しばらくお待ちください...")
+
+        current_status = st.empty()   # 現在の処理状況（1行）
+        log_placeholder = st.empty()  # 取得ログ（随時更新）
+        messages: list[str] = []
         added = 0
 
-        with status_box:
+        try:
+            from app.crawler import crawl
+
             for event in crawl(selected, max_per_kw, min_score):
-                msg = event["message"]
                 t = event["type"]
-                if t == "success":
-                    st.write(f"✅ {msg}")
+                msg = event["message"]
+
+                if t == "info":
+                    current_status.info(f"🔍 {msg}")
+                elif t == "success":
+                    current_status.success(f"✅ 追加: {msg}")
+                    messages.append(f"✅ {msg}")
                     added += 1
-                elif t == "info":
-                    st.write(f"🔍 {msg}")
                 elif t == "warning":
-                    st.write(f"⚠️ {msg}")
+                    messages.append(f"⚠️ {msg}")
+                    current_status.warning(f"⚠️ {msg}")
                 elif t == "error":
-                    st.write(f"❌ {msg}")
+                    messages.append(f"❌ {msg}")
+                    current_status.error(f"❌ {msg}")
                 elif t == "done":
-                    status_box.update(label=f"✅ {msg}", state="complete")
+                    current_status.empty()
                     break
 
-        if added > 0:
-            st.success(f"{added}件の新着案件を追加しました！「📋 案件一覧」で確認してください。")
-        else:
-            st.info("新規案件は見つかりませんでした（既に登録済みか、スコア不足）")
+                # ログを随時更新（最新20件）
+                if messages:
+                    log_placeholder.markdown(
+                        "**取得ログ:**\n" + "\n".join(f"- {m}" for m in messages[-20:])
+                    )
+
+            # ── 完了メッセージ ──
+            if added > 0:
+                st.success(f"🎉 完了！ {added} 件の新着案件をDBに追加しました。「📋 案件一覧」で確認してください。")
+            else:
+                st.info("新規案件は見つかりませんでした（既に登録済みか、スコア不足の可能性があります）")
+
+        except ImportError as e:
+            st.error(
+                f"**ライブラリ読み込みエラー:** {e}\n\n"
+                "requirements.txt に必要なパッケージが含まれているか確認してください。"
+            )
+        except Exception as e:
+            import traceback
+            st.error(
+                f"**巡回中にエラーが発生しました:**\n\n```\n{traceback.format_exc()}\n```"
+            )
 
 
 # ── URL分析 ──────────────────────────────────────────────

@@ -46,7 +46,13 @@ def _get_firecrawl_key() -> str:
 
 
 def _scrape_with_firecrawl(url: str, api_key: str) -> str:
-    from firecrawl import FirecrawlApp
+    try:
+        from firecrawl import FirecrawlApp
+    except ImportError:
+        raise ImportError(
+            "firecrawl-py がインストールされていません。"
+            "requirements.txt に firecrawl-py を追加して再デプロイしてください。"
+        )
     app = FirecrawlApp(api_key=api_key)
     doc = app.scrape(url, formats=["markdown"])
     return doc.markdown or ""

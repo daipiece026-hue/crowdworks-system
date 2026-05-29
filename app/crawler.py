@@ -96,7 +96,11 @@ def _fetch_page(url: str) -> str:
     from app.url_scraper import _get_firecrawl_key, _scrape_with_firecrawl, _scrape_with_requests
     key = _get_firecrawl_key()
     if key:
-        return _scrape_with_firecrawl(url, key)
+        try:
+            return _scrape_with_firecrawl(url, key)
+        except Exception:
+            # Firecrawl失敗時はrequestsにフォールバック
+            pass
     return _scrape_with_requests(url)
 
 
