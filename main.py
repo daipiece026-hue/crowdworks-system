@@ -29,7 +29,7 @@ def main():
 
     with st.sidebar:
         st.header("メニュー")
-        page = st.radio("", [
+        page = st.radio("ページ選択", [
             "📊 ダッシュボード",
             "🕷️ 自動巡回",
             "🔍 URL分析",
