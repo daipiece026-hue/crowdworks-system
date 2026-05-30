@@ -321,7 +321,7 @@ def show_projects():
 
     c1, c2, c3 = st.columns(3)
     status_filter = c1.selectbox("ステータス", ["全て"] + list(STATUS_LABELS.values()))
-    priority_filter = c2.multiselect("優先度", ["S", "A", "B", "C", "D"])
+    priority_filter = c2.multiselect("優先度", ["S", "A", "B", "C", "D"], default=["S", "A"])
     search = c3.text_input("キーワード検索")
 
     projects = db.get_all_projects()
