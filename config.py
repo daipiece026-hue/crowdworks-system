@@ -13,22 +13,22 @@ DATA_DIR.mkdir(exist_ok=True)
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
-# 新スコアリング配点（合計100点）
+# スコアリング配点（合計100点・AI受託案件向け最適化）
 SCORING_WEIGHTS = {
-    "win_probability": 35,   # 受注可能性
-    "ai_usability": 25,      # AI活用可能性
-    "unit_price": 15,        # 単価
+    "win_probability": 25,   # 受注可能性（競合・法人・本人確認）
+    "ai_usability": 40,      # AI・キーワード適合（最重要）
+    "unit_price": 15,        # 単価（3万円未満は減点）
     "continuity": 10,        # 継続性
-    "deadline_margin": 10,   # 納期余裕
+    "deadline_margin": 5,    # 納期余裕
     "client_rating": 5,      # クライアント評価
 }
 
-# 優先度閾値（初心者×AI活用基準）
+# 優先度閾値（AI受託案件向け）
 PRIORITY_THRESHOLDS = {
-    "S": 72,   # AIを使えば十分納品可能
-    "A": 58,   # 多少調査が必要だが納品可能
-    "B": 44,   # 受注可能だがリスクあり
-    "C": 30,   # 現状は見送り推奨
+    "S": 80,   # 応募推奨：AI活用で高確率で納品可能
+    "A": 70,   # 応募検討：対応可能だが要確認
+    "B": 60,   # 慎重検討：リスクあり
+    "C": 0,    # 見送り推奨
 }
 
 # 自分が使えるツール・スキル（AI活用前提）

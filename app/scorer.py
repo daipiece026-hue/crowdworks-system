@@ -2,36 +2,42 @@ from datetime import datetime
 from app.models import Project
 from config import SCORING_WEIGHTS, PRIORITY_THRESHOLDS
 
-# AIを使えば対応しやすい案件キーワード（高評価）
+# 超加点キーワード（AI受託案件向け：+20相当の高スコア）
+AI_SUPER_HIGH_KEYWORDS = [
+    # AI・ツール
+    "ai", "chatgpt", "claude", "gemini", "gpt", "openai",
+    # Python・自動化
+    "python", "スクレイピング", "scraping", "データ収集", "自動化", "automation",
+    "業務効率化", "ツール開発", "システム開発",
+    # Web・API
+    "api連携", "api", "webアプリ", "streamlit",
+    # その他AI関連
+    "ai活用", "aiツール", "ai支援", "rpa", "bot", "ボット",
+    "requests", "beautifulsoup", "selenium", "pandas", "langchain",
+    "csv", "excel", "データ処理", "データ整理", "データ加工",
+]
+
+# 加点キーワード（関連案件：+10相当）
 AI_HIGH_KEYWORDS = [
-    # AI・自動化
-    "python", "スクレイピング", "scraping", "csv", "excel", "自動化", "automation",
-    "streamlit", "chatgpt", "claude", "gpt", "openai", "ai活用", "aiツール", "ai支援", "ai",
-    # データ系
-    "データ処理", "データ整理", "データ入力", "データ収集", "データ加工",
-    "リサーチ", "調査",
-    # ライティング・コンテンツ
-    "ライティング", "記事作成", "記事", "コンテンツ", "文章作成", "コピーライティング",
-    "seo", "ブログ執筆", "ブログ記事",
+    # コンテンツ・ライティング
+    "seo", "記事作成", "記事", "ライティング", "コピーライティング",
+    "ブログ執筆", "ブログ記事", "ブログ", "文章作成", "コンテンツ",
     # SNS・動画
     "sns運用", "sns", "instagram運用", "instagram", "インスタ",
     "youtube台本", "youtube", "ユーチューブ", "動画編集", "ショート動画", "リール",
     "投稿", "自動投稿",
-    # その他AI対応
-    "リスト作成", "rpa", "bot", "ボット", "自動集計",
-    "requests", "beautifulsoup", "selenium", "pandas", "langchain",
-    "継続", "長期", "定期", "毎月", "毎週",
-]
-
-# 中程度（AIで補助可能）
-AI_MED_KEYWORDS = [
+    # リサーチ・マーケティング
+    "リサーチ", "調査", "マーケティング", "リスト作成",
+    # Web制作
     "wordpress", "web制作", "ホームページ", "lp", "ランディングページ",
-    "html", "css", "バナー", "ブログ", "テキスト", "翻訳", "入力",
+    "html", "css", "バナー",
+    # その他
+    "翻訳", "データ入力", "入力",
 ]
 
-# 減点対象キーワード（AI・初心者では対応困難または場違いな案件）
+# 大幅減点キーワード（対応困難・場違い・AI不要）
 PENALTY_KEYWORDS = [
-    # 技術系（難易度高）
+    # 高難度技術（実務経験必須）
     "react", "next.js", "nextjs", "vue.js", "vuejs", "angular",
     "aws", "docker", "kubernetes", "k8s", "terraform", "ansible",
     "機械学習", "deep learning", "ディープラーニング", "tensorflow", "pytorch",
@@ -53,6 +59,11 @@ CONTINUITY_KEYWORDS = [
     "リピート", "継続的", "継続依頼", "長期案件",
 ]
 
+# 法人クライアント検出キーワード
+CORPORATE_KEYWORDS = [
+    "株式会社", "合同会社", "有限会社", "法人", "企業案件",
+]
+
 
 def score_project(p: Project) -> None:
     """プロジェクトのスコアリングフィールドをすべて更新する（in-place）"""
@@ -71,7 +82,7 @@ def score_project(p: Project) -> None:
         component_scores[k] * SCORING_WEIGHTS[k] / 100
         for k in component_scores
     )
-    final = round(total)
+    final = round(min(100, max(0, total)))
 
     if final >= PRIORITY_THRESHOLDS["S"]:
         priority = "S"
@@ -101,8 +112,8 @@ def score_all(projects: list[Project]) -> list[Project]:
 def get_score_breakdown(p: Project) -> dict:
     ai_raw = _score_ai_usability(p)
     return {
+        "AI・キーワード適合": ai_raw,
         "受注可能性": _score_win_probability(p, ai_raw),
-        "AI活用可能性": ai_raw,
         "単価": _score_unit_price(p),
         "継続性": _score_continuity(p),
         "納期余裕": _score_deadline_margin(p),
@@ -112,63 +123,64 @@ def get_score_breakdown(p: Project) -> dict:
 
 # ── 各スコア計算 ──────────────────────────────────────────
 
-def _score_win_probability(p: Project, ai_raw: int) -> int:
-    """競合数・減点キーワードから受注可能性を算出"""
+def _score_ai_usability(p: Project) -> int:
+    """AI受託向けキーワード適合スコア（超加点×20、加点×10）"""
     text = f"{p.title} {p.description} {p.skills}".lower()
 
     # 減点キーワードがあれば即低スコア
-    penalty = sum(20 for kw in PENALTY_KEYWORDS if kw in text)
+    has_penalty = any(kw in text for kw in PENALTY_KEYWORDS)
+    if has_penalty:
+        return 0
+
+    super_high = sum(1 for kw in AI_SUPER_HIGH_KEYWORDS if kw in text)
+    high = sum(1 for kw in AI_HIGH_KEYWORDS if kw in text)
+
+    # 基本30点 + 超加点×20（上限70）+ 加点×10（上限20）
+    score = 30 + min(super_high * 20, 70) + min(high * 10, 20)
+    return min(100, score)
+
+
+def _score_win_probability(p: Project, ai_raw: int) -> int:
+    """競合数・法人・本人確認から受注可能性を算出"""
+    text = f"{p.title} {p.description} {p.skills}".lower()
+
+    has_penalty = any(kw in text for kw in PENALTY_KEYWORDS)
+    if has_penalty:
+        return 5
 
     n = p.proposals_count
     if n == 0:
-        base = 100
+        base = 90
     elif n <= 3:
-        base = 85
+        base = 80
     elif n <= 8:
-        base = 70
+        base = 65
     elif n <= 15:
-        base = 50
+        base = 45
     elif n <= 25:
-        base = 30
+        base = 25
     else:
-        base = 15
+        base = 10
 
-    # AI活用度が高い案件は納品自信があるので加点
+    # AI活用度が高い案件は納品自信あり → 加点
     if ai_raw >= 80:
+        base = min(100, base + 15)
+    elif ai_raw >= 60:
+        base = min(100, base + 5)
+
+    # 法人案件は加点
+    if any(kw in text for kw in CORPORATE_KEYWORDS):
         base = min(100, base + 10)
 
-    return max(0, base - penalty)
+    # 本人確認済みクライアント（レビュー数5件以上を代用）
+    if p.client_reviews >= 5:
+        base = min(100, base + 5)
 
-
-def _score_ai_usability(p: Project) -> int:
-    """AI（ChatGPT/Claude等）を活用して納品できる可能性"""
-    text = f"{p.title} {p.description} {p.skills}".lower()
-
-    # 減点対象が含まれていれば低スコア
-    has_penalty = any(kw in text for kw in PENALTY_KEYWORDS)
-    if has_penalty:
-        return 10
-
-    high = sum(1 for kw in AI_HIGH_KEYWORDS if kw in text)
-    med = sum(1 for kw in AI_MED_KEYWORDS if kw in text)
-
-    if high >= 4:
-        return 100
-    if high >= 3:
-        return 90
-    if high >= 2:
-        return 80
-    if high >= 1:
-        return 65
-    if med >= 2:
-        return 55
-    if med >= 1:
-        return 45
-    return 25
+    return max(0, base)
 
 
 def _score_unit_price(p: Project) -> int:
-    """初心者基準の単価評価"""
+    """単価評価（予算3万円未満は減点）"""
     if p.budget_type == "hourly":
         hourly = p.budget_max if p.budget_max > 0 else p.budget_min
         if hourly >= 3000:
@@ -183,11 +195,11 @@ def _score_unit_price(p: Project) -> int:
 
     budget = p.budget_max if p.budget_max > 0 else p.budget_min
     if budget <= 0:
-        return 20
+        return 10
     if budget < 10000:
-        return 20
+        return 10
     if budget < 30000:
-        return 45
+        return 20   # 3万円未満は減点
     if budget < 80000:
         return 65
     if budget < 200000:
@@ -199,14 +211,14 @@ def _score_continuity(p: Project) -> int:
     """継続案件かどうかを評価"""
     text = f"{p.title} {p.description}".lower()
     if p.budget_type == "hourly":
-        return 95  # 時給案件はほぼ継続
+        return 95   # 時給案件はほぼ継続
     if any(kw in text for kw in CONTINUITY_KEYWORDS):
         return 90
-    return 35
+    return 50   # 単発案件の中間点
 
 
 def _score_deadline_margin(p: Project) -> int:
-    """納期余裕を評価（タイト過ぎても低評価）"""
+    """納期余裕を評価"""
     if not p.deadline:
         return 55
     try:
@@ -215,7 +227,7 @@ def _score_deadline_margin(p: Project) -> int:
         if days < 0:
             return 0
         if days <= 2:
-            return 15   # タイト過ぎて危険
+            return 15
         if days <= 5:
             return 50
         if days <= 14:
@@ -228,9 +240,9 @@ def _score_deadline_margin(p: Project) -> int:
 
 
 def _score_client_rating(p: Project) -> int:
-    """クライアント評価"""
+    """クライアント評価（レビューなしは中立）"""
     if p.client_reviews == 0:
-        return 45  # 新規クライアントは中程度
+        return 50
     if p.client_rating >= 4.8:
         return 100
     if p.client_rating >= 4.5:
