@@ -36,6 +36,7 @@ def main():
             "📋 案件一覧",
             "✏️ 応募文作成",
             "📦 納品支援",
+            "🔔 LINE通知",
             "⚙️ 設定・CSV",
         ], label_visibility="collapsed")
         st.divider()
@@ -51,6 +52,7 @@ def main():
         "📋 案件一覧": show_projects,
         "✏️ 応募文作成": show_drafts,
         "📦 納品支援": show_delivery,
+        "🔔 LINE通知": show_line_settings,
         "⚙️ 設定・CSV": show_settings,
     }
     pages[page]()
@@ -286,6 +288,9 @@ def _show_analysis_result(p):
         for label, val in get_score_breakdown(p).items():
             st.progress(val / 100, text=f"{label}: {val}点")
 
+    # AI判定パネル
+    _show_ai_analysis(p, key_prefix="url")
+
     st.divider()
     cs, cd = st.columns(2)
     if cs.button("案件をDBに保存", type="primary", use_container_width=True):
@@ -376,6 +381,9 @@ def show_projects():
                 if st.button("削除", key=f"del_{p.id}", type="secondary"):
                     db.delete_project(p.id)
                     st.rerun()
+
+            # AI判定パネル（案件一覧用）
+            _show_ai_analysis(p, key_prefix=f"list_{p.id}")
 
 
 # ── 応募文作成 ─────────────────────────────────────────────
@@ -522,6 +530,151 @@ def show_delivery():
 
         text = st.text_area("メッセージ（編集可能）", templates[msg_type], height=200)
         st.download_button("メッセージをDL", text, file_name=f"{msg_type}.txt")
+
+
+# ── LINE通知設定 ──────────────────────────────────────────
+
+def show_line_settings():
+    from app.line_notifier import load_config, save_config, test_connection, get_token
+
+    st.subheader("🔔 LINE通知設定")
+    st.caption("新着S/Aランク案件をLINEに通知します（LINE Notify を使用）")
+
+    cfg = load_config()
+
+    # 現在の状態表示
+    has_token = bool(get_token())
+    c1, c2, c3 = st.columns(3)
+    c1.metric("トークン", "設定済み ✅" if has_token else "未設定 ❌")
+    c2.metric("自動通知", "有効 ✅" if cfg.get("enabled") else "無効 ⏸️")
+    c3.metric("通知対象", f"{cfg.get('min_rank', 'A')}ランク以上")
+
+    st.divider()
+
+    tab1, tab2 = st.tabs(["設定", "通知ルール"])
+
+    with tab1:
+        st.markdown("**LINE Notifyトークン**")
+        st.caption("LINE Notify（notify-bot.line.me）でトークンを発行してください")
+
+        new_token = st.text_input(
+            "アクセストークン",
+            value=cfg.get("token", ""),
+            type="password",
+            placeholder="LINE Notifyで発行したトークンを貼り付け",
+        )
+
+        col_save, col_test = st.columns(2)
+
+        if col_save.button("トークンを保存", type="primary", use_container_width=True):
+            cfg["token"] = new_token
+            save_config(cfg)
+            st.success("トークンを保存しました")
+
+        if col_test.button("接続テスト（テスト送信）", use_container_width=True):
+            token_to_test = new_token or cfg.get("token", "")
+            if not token_to_test:
+                st.error("トークンを入力してから接続テストしてください")
+            else:
+                with st.spinner("LINEに接続中..."):
+                    ok, msg = test_connection(token_to_test)
+                if ok:
+                    st.success(f"✅ {msg} — LINEにテストメッセージを送信しました")
+                else:
+                    st.error(f"❌ {msg}")
+
+        st.divider()
+        st.markdown("**自動通知の有効化**")
+        st.info(
+            "自動通知（巡回時の自動送信）は現在未接続です。\n"
+            "トークンのテスト確認後、有効化の承認をしてください。",
+            icon="ℹ️",
+        )
+
+        new_enabled = st.toggle(
+            "自動通知を有効にする（設定保存のみ・実際の自動送信は未接続）",
+            value=cfg.get("enabled", False),
+        )
+        if new_enabled != cfg.get("enabled", False):
+            cfg["enabled"] = new_enabled
+            save_config(cfg)
+            if new_enabled:
+                st.warning("設定を保存しました。実際の自動送信は承認後に有効化します。")
+            else:
+                st.info("無効に設定しました")
+
+    with tab2:
+        st.markdown("**通知対象ランク**")
+        min_rank = st.selectbox(
+            "このランク以上の案件を通知",
+            ["S", "A", "B"],
+            index=["S", "A", "B"].index(cfg.get("min_rank", "A")),
+        )
+        if min_rank != cfg.get("min_rank", "A"):
+            cfg["min_rank"] = min_rank
+            save_config(cfg)
+            st.success(f"{min_rank}ランク以上を通知対象に設定しました")
+
+        st.divider()
+        st.markdown("**通知内容のプレビュー**")
+        st.code(
+            "新着案件【Sランク・85点】\n"
+            "Python自動化ツール開発\n"
+            "予算: 50,000〜80,000円\n"
+            "競合: 2件\n"
+            "受注確率: 60%\n"
+            "難易度: 易しい\n"
+            "https://crowdworks.jp/public/jobs/XXXXX",
+            language=None,
+        )
+
+
+# ── AI判定パネル ──────────────────────────────────────────
+
+def _show_ai_analysis(p, key_prefix: str = ""):
+    """案件のAI判定を表示するコンポーネント"""
+    session_key = f"ai_analysis_{key_prefix}_{p.title[:20]}"
+
+    with st.expander("🤖 AI判定（受注率・収益・納品可能性）"):
+        if session_key not in st.session_state:
+            if st.button("AI判定を実行", key=f"btn_{key_prefix}", type="secondary"):
+                with st.spinner("Claude AIで分析中..."):
+                    from app.ai_analyzer import analyze_project
+                    st.session_state[session_key] = analyze_project(p)
+            else:
+                st.caption("ボタンを押すとClaude AIが案件を分析します（APIキー不要時はルールベース）")
+                return
+
+        if session_key not in st.session_state:
+            return
+
+        r = st.session_state[session_key]
+        is_fallback = r.get("_source") == "fallback"
+
+        # 4指標を横並びで表示
+        deliverable = r.get("claude_code_deliverable", "no")
+        deliverable_label = {"yes": "✅ 可能", "partial": "⚠️ 一部手作業", "no": "❌ 困難"}.get(deliverable, "不明")
+
+        profit = r.get("expected_profit", 0)
+        profit_str = f"¥{profit:,}" if profit > 0 else "不明"
+
+        wh_min = r.get("work_hours_min", 0)
+        wh_max = r.get("work_hours_max", 0)
+        hours_str = f"{wh_min}〜{wh_max}時間" if wh_min or wh_max else "不明"
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("予想受注率", f"{r.get('win_rate', 0)}%")
+        m2.metric("予想利益", profit_str)
+        m3.metric("予想作業時間", hours_str)
+        m4.metric("Claude Code納品", deliverable_label)
+
+        # 詳細
+        if r.get("claude_code_reason"):
+            st.caption(f"📌 {r['claude_code_reason']}")
+        if r.get("advice"):
+            st.info(f"💡 {r['advice']}")
+        if is_fallback:
+            st.caption("※ APIキー未設定のためルールベース分析")
 
 
 # ── 設定・CSV ─────────────────────────────────────────────
