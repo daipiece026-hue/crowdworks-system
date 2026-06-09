@@ -1,9 +1,16 @@
 """
-LINE Notify 通知モジュール。
-- トークンは data/line_config.json に保存（.gitignore済み）
-- 自動送信は is_enabled()=True かつ notify() 呼び出し時のみ
-- テスト送信はボタン押下の手動操作のみ
-- 自動送信の有効化はユーザー承認後に実装予定
+LINE Messaging API 通知モジュール。
+LINE Notify は2025年3月31日に終了済みのため Messaging API を使用。
+
+認証情報は Streamlit Secrets または環境変数から取得:
+  LINE_CHANNEL_ACCESS_TOKEN
+  LINE_USER_ID
+
+通知ルール:
+  - 対象: Sランク案件のみ
+  - 上限: 1回の巡回で最大5件
+  - 二重通知防止: 通知済みURLを data/line_notified_urls.json に記録
+  - トークン未設定時はエラーにせず (False, reason) を返す
 """
 import json
 import os
@@ -12,111 +19,150 @@ from pathlib import Path
 
 from app.models import Project
 
-CONFIG_PATH = Path(__file__).parent.parent / "data" / "line_config.json"
-LINE_NOTIFY_URL = "https://notify-api.line.me/api/notify"
-RANK_ORDER = {"S": 4, "A": 3, "B": 2, "C": 1, "D": 0}
+LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
+NOTIFIED_URLS_PATH = Path(__file__).parent.parent / "data" / "line_notified_urls.json"
+MAX_NOTIFY_PER_CRAWL = 5
 
 
-def load_config() -> dict:
-    if CONFIG_PATH.exists():
-        try:
-            return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-    return {"token": "", "enabled": False, "min_rank": "A"}
+# ── 認証情報 ──────────────────────────────────────────────
 
-
-def save_config(config: dict) -> None:
-    CONFIG_PATH.parent.mkdir(exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def get_token() -> str:
-    """環境変数 → Streamlit Secrets → ローカル設定ファイルの順で取得"""
-    token = os.getenv("LINE_NOTIFY_TOKEN", "")
-    if not token:
+def get_credentials() -> tuple[str, str]:
+    """(channel_access_token, user_id) を返す。未設定は空文字。"""
+    token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "")
+    user_id = os.getenv("LINE_USER_ID", "")
+    if not token or not user_id:
         try:
             import streamlit as st
-            token = st.secrets.get("LINE_NOTIFY_TOKEN", "")
+            token = token or st.secrets.get("LINE_CHANNEL_ACCESS_TOKEN", "")
+            user_id = user_id or st.secrets.get("LINE_USER_ID", "")
         except Exception:
             pass
-    if not token:
-        token = load_config().get("token", "")
-    return token
+    return token, user_id
 
 
-def is_enabled() -> bool:
-    return load_config().get("enabled", False)
+def is_configured() -> bool:
+    """両方のキーが設定されているか"""
+    token, user_id = get_credentials()
+    return bool(token) and bool(user_id)
 
 
-def get_min_rank() -> str:
-    return load_config().get("min_rank", "A")
+# ── 二重通知防止 ──────────────────────────────────────────
 
+def load_notified_urls() -> set:
+    if NOTIFIED_URLS_PATH.exists():
+        try:
+            return set(json.loads(NOTIFIED_URLS_PATH.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    return set()
+
+
+def save_notified_urls(urls: set) -> None:
+    NOTIFIED_URLS_PATH.parent.mkdir(exist_ok=True)
+    NOTIFIED_URLS_PATH.write_text(
+        json.dumps(sorted(urls), ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _mark_as_notified(url: str) -> None:
+    urls = load_notified_urls()
+    urls.add(url)
+    save_notified_urls(urls)
+
+
+# ── 通知判定・フォーマット ─────────────────────────────────
 
 def should_notify(p: Project) -> bool:
-    """案件が通知対象かどうか判定"""
-    if not p.priority:
-        return False
-    min_rank = get_min_rank()
-    return RANK_ORDER.get(p.priority, 0) >= RANK_ORDER.get(min_rank, 3)
+    """通知対象かどうか（Sランクかつ URL あり）"""
+    return p.priority == "S" and bool(p.url)
 
 
 def format_message(p: Project) -> str:
     return (
-        f"\n新着案件【{p.priority}ランク・{p.score}点】\n"
-        f"{p.title}\n"
+        f"【新着Sランク案件】\n"
+        f"{p.title}\n\n"
+        f"スコア: {p.score}点\n"
         f"予算: {p.budget_display}\n"
         f"競合: {p.proposals_count}件\n"
-        f"受注確率: {p.win_probability}%\n"
-        f"難易度: {p.difficulty}\n"
         f"{p.url}"
     )
 
 
-def test_connection(token: str) -> tuple[bool, str]:
-    """テストメッセージを送信（手動ボタン押下時のみ使用）"""
-    if not token:
-        return False, "トークンが入力されていません"
+# ── 送信 ─────────────────────────────────────────────────
+
+def _push_message(token: str, user_id: str, text: str) -> tuple[bool, str]:
     try:
         resp = requests.post(
-            LINE_NOTIFY_URL,
-            headers={"Authorization": f"Bearer {token}"},
-            data={"message": "\n【テスト】CrowdWorks通知システムの接続テストです。正常に動作しています。"},
+            LINE_PUSH_URL,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            json={"to": user_id, "messages": [{"type": "text", "text": text}]},
             timeout=10,
         )
         if resp.status_code == 200:
-            return True, "テスト送信成功"
+            return True, "送信成功"
         if resp.status_code == 401:
-            return False, "認証エラー: トークンが無効です"
+            return False, "認証エラー: LINE_CHANNEL_ACCESS_TOKEN が無効です"
+        if resp.status_code == 400:
+            return False, f"パラメータエラー: LINE_USER_ID を確認してください ({resp.text[:80]})"
         return False, f"エラー {resp.status_code}: {resp.text[:80]}"
     except requests.exceptions.Timeout:
-        return False, "タイムアウト（10秒）。ネットワークを確認してください"
+        return False, "タイムアウト（10秒）"
     except Exception as e:
-        return False, f"接続エラー: {str(e)[:80]}"
+        return False, f"送信エラー: {str(e)[:80]}"
+
+
+def test_connection() -> tuple[bool, str]:
+    """テストメッセージを手動送信（設定画面のボタン用）"""
+    token, user_id = get_credentials()
+    if not token or not user_id:
+        missing = []
+        if not token:
+            missing.append("LINE_CHANNEL_ACCESS_TOKEN")
+        if not user_id:
+            missing.append("LINE_USER_ID")
+        return False, f"未設定: {', '.join(missing)}"
+    return _push_message(
+        token, user_id,
+        "【テスト】CrowdWorks通知システムの接続テストです。\n正常に動作しています。",
+    )
 
 
 def notify(p: Project) -> tuple[bool, str]:
     """
-    案件通知を送信する。
-    enabled=False の場合は送信せず理由を返す。
+    1件通知する。エラー時は例外を上げず (False, reason) を返す。
     ※ 自動呼び出しはユーザー承認後に crawler.py へ組み込み予定。
     """
-    if not is_enabled():
-        return False, "自動通知は無効（設定で有効化してください）"
-    token = get_token()
-    if not token:
-        return False, "LINEトークンが未設定"
     if not should_notify(p):
-        return False, f"{p.priority}ランクは通知対象外（最低: {get_min_rank()}ランク）"
-    try:
-        resp = requests.post(
-            LINE_NOTIFY_URL,
-            headers={"Authorization": f"Bearer {token}"},
-            data={"message": format_message(p)},
-            timeout=10,
-        )
-        if resp.status_code == 200:
-            return True, "通知送信済み"
-        return False, f"送信エラー {resp.status_code}"
-    except Exception as e:
-        return False, f"送信エラー: {str(e)[:60]}"
+        return False, f"{p.priority}ランクは対象外（Sランクのみ）"
+    if not is_configured():
+        return False, "LINE_CHANNEL_ACCESS_TOKEN または LINE_USER_ID が未設定"
+    if p.url and p.url in load_notified_urls():
+        return False, "送信済み（二重通知防止）"
+
+    token, user_id = get_credentials()
+    ok, msg = _push_message(token, user_id, format_message(p))
+    if ok and p.url:
+        _mark_as_notified(p.url)
+    return ok, msg
+
+
+def notify_batch(projects: list[Project]) -> list[dict]:
+    """
+    複数案件を一括通知（最大 MAX_NOTIFY_PER_CRAWL 件）。
+    自動巡回からの呼び出し用。承認後に crawler.py から呼び出し予定。
+    returns: [{"title": ..., "ok": bool, "msg": str}, ...]
+    """
+    results = []
+    sent = 0
+    for p in projects:
+        if sent >= MAX_NOTIFY_PER_CRAWL:
+            break
+        ok, msg = notify(p)
+        results.append({"title": p.title[:40], "ok": ok, "msg": msg})
+        if ok:
+            sent += 1
+    return results

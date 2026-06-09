@@ -10,8 +10,9 @@
 data/*.db
 data/*.db-journal
 
-# LINE通知設定（トークンを含むため除外）
+# LINE通知関連（ローカルデータ）
 data/line_config.json
+data/line_notified_urls.json
 
 # Pythonキャッシュ
 __pycache__/

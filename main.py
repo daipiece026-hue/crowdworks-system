@@ -535,98 +535,91 @@ def show_delivery():
 # ── LINE通知設定 ──────────────────────────────────────────
 
 def show_line_settings():
-    from app.line_notifier import load_config, save_config, test_connection, get_token
+    from app.line_notifier import is_configured, test_connection, load_notified_urls, save_notified_urls
 
     st.subheader("🔔 LINE通知設定")
-    st.caption("新着S/Aランク案件をLINEに通知します（LINE Notify を使用）")
+    st.caption("新着Sランク案件をLINEに通知します（LINE Messaging API 使用）")
 
-    cfg = load_config()
+    configured = is_configured()
+    notified_count = len(load_notified_urls())
 
-    # 現在の状態表示
-    has_token = bool(get_token())
     c1, c2, c3 = st.columns(3)
-    c1.metric("トークン", "設定済み ✅" if has_token else "未設定 ❌")
-    c2.metric("自動通知", "有効 ✅" if cfg.get("enabled") else "無効 ⏸️")
-    c3.metric("通知対象", f"{cfg.get('min_rank', 'A')}ランク以上")
+    c1.metric("API設定", "設定済み ✅" if configured else "未設定 ❌")
+    c2.metric("自動通知", "未接続（承認待ち）")
+    c3.metric("通知済みURL数", f"{notified_count}件")
 
     st.divider()
 
-    tab1, tab2 = st.tabs(["設定", "通知ルール"])
+    tab1, tab2 = st.tabs(["設定方法", "通知ルール・テスト"])
 
     with tab1:
-        st.markdown("**LINE Notifyトークン**")
-        st.caption("LINE Notify（notify-bot.line.me）でトークンを発行してください")
-
-        new_token = st.text_input(
-            "アクセストークン",
-            value=cfg.get("token", ""),
-            type="password",
-            placeholder="LINE Notifyで発行したトークンを貼り付け",
+        st.markdown("**Streamlit Secrets に以下の2つを設定してください**")
+        st.info("Streamlit Cloud: App Settings → Secrets に追加", icon="ℹ️")
+        st.code(
+            'LINE_CHANNEL_ACCESS_TOKEN = "your_channel_access_token"\n'
+            'LINE_USER_ID = "Uxxxxxxxxxxxxxxxxxx"',
+            language="toml",
         )
-
-        col_save, col_test = st.columns(2)
-
-        if col_save.button("トークンを保存", type="primary", use_container_width=True):
-            cfg["token"] = new_token
-            save_config(cfg)
-            st.success("トークンを保存しました")
-
-        if col_test.button("接続テスト（テスト送信）", use_container_width=True):
-            token_to_test = new_token or cfg.get("token", "")
-            if not token_to_test:
-                st.error("トークンを入力してから接続テストしてください")
-            else:
-                with st.spinner("LINEに接続中..."):
-                    ok, msg = test_connection(token_to_test)
-                if ok:
-                    st.success(f"✅ {msg} — LINEにテストメッセージを送信しました")
-                else:
-                    st.error(f"❌ {msg}")
-
-        st.divider()
-        st.markdown("**自動通知の有効化**")
-        st.info(
-            "自動通知（巡回時の自動送信）は現在未接続です。\n"
-            "トークンのテスト確認後、有効化の承認をしてください。",
-            icon="ℹ️",
+        st.markdown("**取得方法**")
+        st.markdown(
+            "1. [LINE Developers Console](https://developers.line.biz/) でチャンネルを作成\n"
+            "2. `Messaging API` チャンネルを選択\n"
+            "3. `Channel access token` を発行 → `LINE_CHANNEL_ACCESS_TOKEN`\n"
+            "4. LINEアプリの「設定 → プロフィール」でユーザーID確認 → `LINE_USER_ID`\n"
+            "   （または Webhook で受信した `source.userId` を使用）"
         )
-
-        new_enabled = st.toggle(
-            "自動通知を有効にする（設定保存のみ・実際の自動送信は未接続）",
-            value=cfg.get("enabled", False),
-        )
-        if new_enabled != cfg.get("enabled", False):
-            cfg["enabled"] = new_enabled
-            save_config(cfg)
-            if new_enabled:
-                st.warning("設定を保存しました。実際の自動送信は承認後に有効化します。")
-            else:
-                st.info("無効に設定しました")
+        if not configured:
+            st.warning(
+                "LINE_CHANNEL_ACCESS_TOKEN と LINE_USER_ID が未設定です。"
+                "Streamlit Secrets に追加してください。",
+                icon="⚠️",
+            )
+        else:
+            st.success("APIキーが設定されています。テスト送信で動作確認してください。")
 
     with tab2:
-        st.markdown("**通知対象ランク**")
-        min_rank = st.selectbox(
-            "このランク以上の案件を通知",
-            ["S", "A", "B"],
-            index=["S", "A", "B"].index(cfg.get("min_rank", "A")),
+        st.markdown("**通知ルール**")
+        st.markdown(
+            "- 対象: **Sランク案件のみ**\n"
+            "- 上限: **1回の巡回で最大5件**\n"
+            "- 二重通知防止: **同じURLは1回のみ通知**\n"
+            "- 自動送信: **現在未接続（承認後に有効化）**"
         )
-        if min_rank != cfg.get("min_rank", "A"):
-            cfg["min_rank"] = min_rank
-            save_config(cfg)
-            st.success(f"{min_rank}ランク以上を通知対象に設定しました")
 
         st.divider()
-        st.markdown("**通知内容のプレビュー**")
+        st.markdown("**通知内容プレビュー**")
         st.code(
-            "新着案件【Sランク・85点】\n"
-            "Python自動化ツール開発\n"
+            "【新着Sランク案件】\n"
+            "Python自動化ツール開発\n\n"
+            "スコア: 85点\n"
             "予算: 50,000〜80,000円\n"
             "競合: 2件\n"
-            "受注確率: 60%\n"
-            "難易度: 易しい\n"
             "https://crowdworks.jp/public/jobs/XXXXX",
             language=None,
         )
+
+        st.divider()
+        st.markdown("**接続テスト**")
+        if not configured:
+            st.warning("テスト送信にはStreamlit SecretsへのAPIキー設定が必要です", icon="⚠️")
+        if st.button("テスト送信", type="primary", disabled=not configured):
+            with st.spinner("LINEに送信中..."):
+                ok, msg = test_connection()
+            if ok:
+                st.success(f"✅ {msg} — LINEにテストメッセージを送信しました")
+            else:
+                st.error(f"❌ {msg}")
+
+        st.divider()
+        st.markdown("**通知済みURLリスト**")
+        if notified_count > 0:
+            st.caption(f"{notified_count}件の案件に通知済み（同じURLへの二重通知を防止）")
+            if st.button("通知済みリストをクリア", type="secondary"):
+                save_notified_urls(set())
+                st.success("クリアしました")
+                st.rerun()
+        else:
+            st.caption("まだ通知した案件はありません")
 
 
 # ── AI判定パネル ──────────────────────────────────────────
