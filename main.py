@@ -36,7 +36,7 @@ def main():
             "📋 案件一覧",
             "✏️ 応募文作成",
             "📦 納品支援",
-            "🔔 LINE通知",
+            "🔔 Discord通知",
             "⚙️ 設定・CSV",
         ], label_visibility="collapsed")
         st.divider()
@@ -52,7 +52,7 @@ def main():
         "📋 案件一覧": show_projects,
         "✏️ 応募文作成": show_drafts,
         "📦 納品支援": show_delivery,
-        "🔔 LINE通知": show_line_settings,
+        "🔔 Discord通知": show_discord_settings,
         "⚙️ 設定・CSV": show_settings,
     }
     pages[page]()
@@ -534,17 +534,17 @@ def show_delivery():
 
 # ── LINE通知設定 ──────────────────────────────────────────
 
-def show_line_settings():
-    from app.line_notifier import is_configured, test_connection, load_notified_urls, save_notified_urls
+def show_discord_settings():
+    from app.discord_notifier import is_configured, test_connection, load_notified_urls, save_notified_urls
 
-    st.subheader("🔔 LINE通知設定")
-    st.caption("新着Sランク案件をLINEに通知します（LINE Messaging API 使用）")
+    st.subheader("🔔 Discord通知設定")
+    st.caption("新着Sランク案件を Discord チャンネルに通知します（Webhook 使用）")
 
     configured = is_configured()
     notified_count = len(load_notified_urls())
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("API設定", "設定済み ✅" if configured else "未設定 ❌")
+    c1.metric("Webhook設定", "設定済み ✅" if configured else "未設定 ❌")
     c2.metric("自動通知", "未接続（承認待ち）")
     c3.metric("通知済みURL数", f"{notified_count}件")
 
@@ -553,29 +553,26 @@ def show_line_settings():
     tab1, tab2 = st.tabs(["設定方法", "通知ルール・テスト"])
 
     with tab1:
-        st.markdown("**Streamlit Secrets に以下の2つを設定してください**")
+        st.markdown("**Streamlit Secrets に以下を設定してください**")
         st.info("Streamlit Cloud: App Settings → Secrets に追加", icon="ℹ️")
         st.code(
-            'LINE_CHANNEL_ACCESS_TOKEN = "your_channel_access_token"\n'
-            'LINE_USER_ID = "Uxxxxxxxxxxxxxxxxxx"',
+            'DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/xxx/yyy"',
             language="toml",
         )
-        st.markdown("**取得方法**")
+        st.markdown("**Webhook URL の取得方法**")
         st.markdown(
-            "1. [LINE Developers Console](https://developers.line.biz/) でチャンネルを作成\n"
-            "2. `Messaging API` チャンネルを選択\n"
-            "3. `Channel access token` を発行 → `LINE_CHANNEL_ACCESS_TOKEN`\n"
-            "4. LINEアプリの「設定 → プロフィール」でユーザーID確認 → `LINE_USER_ID`\n"
-            "   （または Webhook で受信した `source.userId` を使用）"
+            "1. Discord でサーバーを開き、通知を送りたいチャンネルの **設定（歯車アイコン）** をクリック\n"
+            "2. **連携サービス → ウェブフック → 新しいウェブフック** を作成\n"
+            "3. 名前を設定して **「ウェブフック URL をコピー」** をクリック\n"
+            "4. コピーした URL を `DISCORD_WEBHOOK_URL` に貼り付け"
         )
         if not configured:
             st.warning(
-                "LINE_CHANNEL_ACCESS_TOKEN と LINE_USER_ID が未設定です。"
-                "Streamlit Secrets に追加してください。",
+                "DISCORD_WEBHOOK_URL が未設定です。Streamlit Secrets に追加してください。",
                 icon="⚠️",
             )
         else:
-            st.success("APIキーが設定されています。テスト送信で動作確認してください。")
+            st.success("Webhook URLが設定されています。テスト送信で動作確認してください。")
 
     with tab2:
         st.markdown("**通知ルール**")
@@ -587,26 +584,26 @@ def show_line_settings():
         )
 
         st.divider()
-        st.markdown("**通知内容プレビュー**")
+        st.markdown("**通知内容プレビュー**（Embed形式）")
         st.code(
             "【新着Sランク案件】\n"
-            "Python自動化ツール開発\n\n"
-            "スコア: 85点\n"
-            "予算: 50,000〜80,000円\n"
-            "競合: 2件\n"
-            "https://crowdworks.jp/public/jobs/XXXXX",
+            "┌─────────────────────────────\n"
+            "│ Python自動化ツール開発\n"
+            "│ スコア: 85点  予算: 50,000〜80,000円  競合: 2件\n"
+            "│ https://crowdworks.jp/public/jobs/XXXXX\n"
+            "└─────────────────────────────",
             language=None,
         )
 
         st.divider()
         st.markdown("**接続テスト**")
         if not configured:
-            st.warning("テスト送信にはStreamlit SecretsへのAPIキー設定が必要です", icon="⚠️")
+            st.warning("テスト送信には Streamlit Secrets への Webhook URL 設定が必要です", icon="⚠️")
         if st.button("テスト送信", type="primary", disabled=not configured):
-            with st.spinner("LINEに送信中..."):
+            with st.spinner("Discordに送信中..."):
                 ok, msg = test_connection()
             if ok:
-                st.success(f"✅ {msg} — LINEにテストメッセージを送信しました")
+                st.success(f"✅ {msg} — Discord にテストメッセージを送信しました")
             else:
                 st.error(f"❌ {msg}")
 
